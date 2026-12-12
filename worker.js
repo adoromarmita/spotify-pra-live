@@ -52,10 +52,16 @@ export default {
   }
 };
 async function spotify(url, options = {}) {
-  return fetch(url, {...options, redirect:'error', signal:AbortSignal.timeout(5000)});
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6500);
+  try {
+    const response = await fetch(url, {...options, redirect:'manual', signal:controller.signal});
+    if (response.status >= 300 && response.status < 400) throw new Error('Redirecionamento recusado');
+    return response;
+  } finally { clearTimeout(timer); }
 }
 function tokenRequest(params) {
-  return spotify(accounts+'/api/token',{method:'POST',body:new URLSearchParams(params)});
+  return spotify(accounts+'/api/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(params).toString()});
 }
 function bearer(token) { return {headers:{Authorization:'Bearer '+token}}; }
 function artwork(images) {
@@ -186,26 +192,38 @@ export class Studio {
     return reply('Página inexistente.',404);
   }
   async callback(url,sessionHash) {
+    let stage='validação da sessão';
+    try {
     const flow=await this.db.get('flow');
     if (!flow || flow.end<Date.now() || flow.sessionHash!==sessionHash || flow.state!==url.searchParams.get('state') || flow.callback!==url.origin+'/callback') return reply('Login expirado ou inválido. Volte ao painel.');
     await this.db.delete('flow'); // Uso único, inclusive quando o usuário cancela.
     const code=url.searchParams.get('code');
     if (!code) return redirect('/?aviso=cancelado');
+    stage='troca do código';
     const response=await tokenRequest({grant_type:'authorization_code',code,redirect_uri:flow.callback,client_id:this.env.CLIENT_ID,code_verifier:flow.verifier});
     if (!response.ok) return redirect('/?aviso=oauth');
+    stage='resposta de autorização';
     const data=await response.json();
     if (!data.access_token || !data.refresh_token) return redirect('/?aviso=oauth');
+    stage='consulta do perfil';
     const me=await spotify(api+'/me',bearer(data.access_token));
     if (!me.ok) return redirect(me.status===403?'/?aviso=negado':'/?aviso=oauth');
+    stage='identificação do perfil';
     const user=(await me.json()).id;
     if (!this.allowed(user)) return redirect('/?aviso=negado');
     await this.credentials();
+    stage='armazenamento do perfil';
     const prior=await this.db.get('sourceOwner');
     if (prior && prior!==user) await this.clearAccount();
     await this.db.put('sourceOwner',user);
+    stage='proteção da sessão';
     await this.saveTokens({user,client:this.env.CLIENT_ID,access:data.access_token,refresh:data.refresh_token,expires:Date.now()+Number(data.expires_in)*1000});
     this.track=null; this.next=0; this.failures=0;
     return redirect('/?aviso=conectado');
+    } catch (e) {
+      const cause = ['TypeError','SyntaxError','AbortError','OperationError','DataError','InvalidAccessError','NotSupportedError'].includes(e?.name) ? e.name : 'indisponível';
+      return reply('Não foi possível conectar na etapa de '+stage+' ('+cause+'). Volte ao painel para tentar novamente.',503);
+    }
   }
   async renew(tokens) {
     const r=await tokenRequest({grant_type:'refresh_token',refresh_token:tokens.refresh,client_id:this.env.CLIENT_ID});
