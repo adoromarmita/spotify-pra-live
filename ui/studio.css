@@ -89,3 +89,39 @@ button{cursor:pointer;font-weight:600}button:hover{filter:brightness(1.16)}butto
 .signin{display:grid;place-items:center;padding:22px}.login-box{width:min(100%,410px);padding:32px}.login-box h1{font-size:39px;margin:35px 0 12px}.login-box form{display:grid;gap:8px;margin-top:25px}.login-box input{margin-bottom:7px}
 @media(max-width:780px){.workspace{grid-template-columns:1fr}.studio{margin:30px auto}.heading{align-items:flex-start;flex-direction:column}.connection{align-items:flex-start}.stage{min-height:220px}}
 @media(max-width:340px){.player{gap:8px}.sleeve{width:52px}.title{font-size:17px}.vinil .sleeve{width:65px}.card .title{font-size:19px}}
+
+/* A largura da fonte define a densidade de renderização no OBS. */
+@media(min-width:1000px) and (min-height:440px){.obs #player{zoom:2}}
+@media(min-width:1500px) and (min-height:660px){.obs #player{zoom:3}}
+@media(min-width:2000px) and (min-height:880px){.obs #player{zoom:4}}
+.player{font-family:"Segoe UI",system-ui,sans-serif;text-rendering:optimizeLegibility;font-kerning:normal}
+.player .credit,.player .times{font-family:inherit;font-size:12px;font-variant-numeric:tabular-nums;line-height:1.35}
+.player .times{font-weight:600;letter-spacing:.015em}
+.player .credit{font-weight:700;letter-spacing:.11em}
+.player:not(.minimal) .title{font-size:25px;font-weight:700;letter-spacing:-.018em;line-height:1.28}
+.player:not(.minimal) .artists{font-size:17px;line-height:1.35;font-weight:500;margin-top:1px}
+.player .clip{padding-block:1px}
+.player .rail{height:4px}
+.player.minimal .times,.player.minimal .credit{font-size:10px}
+.player.limpo{padding:6px 4px;gap:18px;background:none;backdrop-filter:none;box-shadow:none}
+.limpo .sleeve{width:100px;border-radius:12px;box-shadow:0 3px 10px #0006}
+.limpo .info{text-shadow:0 1px 3px #000,0 1px 7px #000b}
+.limpo .credit{color:#eefff8;letter-spacing:.14em}
+.limpo .artists,.limpo .times{color:#fff}
+.limpo .lines{margin:2px 0 10px}
+.limpo .rail{background:#171b25a8;box-shadow:0 1px 3px #0006,inset 0 0 0 1px #fff3}
+.limpo .fill{background:#9ff5d2}
+.limpo .times{margin-top:4px}
+@media(max-width:420px){.player.limpo{gap:12px}.limpo .sleeve{width:68px}.player:not(.minimal) .title{font-size:21px}.player:not(.minimal) .artists{font-size:15px}}
+/* Rótulos do estúdio */
+.console .heading small,.console .monitor-foot,.console .controls>small,.console .brand span,.console .kicker{font-family:inherit;font-size:14px;color:#e1dbea}
+.console .choice,.console .quiet,.console .controls>label,.console legend,.console .login-box label{font-size:15px;line-height:1.35}
+.console .choice{min-height:44px}
+.console .choice:has(:checked){border-color:#cfbfff;background:#413557}
+.console .connection p,.console .primary,.console select,.console .login-box p{font-size:16px}
+.console .heading h1{letter-spacing:-.045em}
+.console .stage{grid-template-columns:minmax(0,1fr)}
+.console .monitor-foot,.console .section-head{flex-wrap:wrap}
+@media(max-width:960px){.workspace{grid-template-columns:minmax(0,1fr)}.console .heading{flex-wrap:wrap}}
+@media(max-width:420px){.console .controls{padding:16px}.console .choice{font-size:14px;gap:6px}.console .brand span{display:none}.console .swatch{width:16px}.console .controls>small{font-size:13px}.console .actions button{max-width:100%}}
+.console .controls>small::after{display:block;content:"Para ampliar com nitidez, use 1560 × 720 px no OBS e reduza na cena.";font-size:14px;line-height:1.5;color:#baf5de;margin-top:6px}
