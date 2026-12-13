@@ -45,7 +45,9 @@ export function player(root) {
   let track=null, anchor=0, tick=0, graphic=null, lastImage=null;
   const animations=new Map();
   const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
+  let disposed=false;
   function measure(){
+    if(disposed)return;
     const width=box.getBoundingClientRect().width;
     if(!width)return;
     for(const el of [title,artists]){
@@ -115,35 +117,87 @@ export function player(root) {
     showTime();
     if (!tick) tick=setInterval(showTime,1000);
   }
+  window.addEventListener('pagehide',()=>{
+    disposed=true;observer.disconnect();reduced.removeEventListener?.('change',measure);
+    clearInterval(tick);graphic?.cancel();
+    for(const slot of animations.values())slot.animation?.cancel();
+    animations.clear();image.onload=image.onerror=null;
+  },{once:true});
   return {theme,draw};
 }
-// Uma consulta por vez. A fonte retoma sozinha após uma falha de rede.
-export function poll(view,url,headers,onStatus=()=>{}) {
-  let stopped=false, timer=0, active=null, failures=0;
-  async function update() {
-    active=new AbortController();
-    const abort=setTimeout(()=>active.abort(),16000);
-    let wait=3000;
-    try {
-      const r=await fetch(url,{headers,cache:'no-store',signal:active.signal});
-      if (!r.ok) throw new Error(r.status===403?'Chave da fonte inválida':r.status===401?'Sessão expirada. Entre novamente.':'Serviço indisponível');
-      const data=await r.json();
-      if (stopped) return;
-      failures=0;
-      if (data.track) data.track.position=Math.min(data.track.duration,data.track.position+(data.age || 0));
-      view.draw(data.track);onStatus(data.status);
-      wait=Math.max(data.track?2900:6500,Math.min(60000,data.wait || 3000));
-    } catch (error) {
-      if (stopped) return;
-      view.draw(null);onStatus(error.name==='AbortError'?'Sem resposta do servidor':error.message);
-      wait=Math.min(60000,3000*2**Math.min(++failures,5));
-    } finally {
-      clearTimeout(abort);
-      if (!stopped) timer=setTimeout(update,wait);
-    }
-  }
-  update();return ()=>{stopped=true;active?.abort();clearTimeout(timer);view.draw(null);};
+// Agenda só uma consulta por vez. No painel, economiza quando a aba está oculta.
+// No OBS a captura é independente do foco da janela. Não use document.hidden ali.
+function schedule(view,url,headers,notify,rank){
+ const obs=document.body.classList.contains('obs');
+ let stopped=false,timer=0,expiry=0,active=null,failures=0,blocked=0;
+ const visible=()=>obs||!document.hidden;
+ function cancel(){
+   clearTimeout(timer);clearTimeout(expiry);
+   const previous=active;active=null;previous?.abort();
+ }
+ function stop(){
+   if(stopped)return;
+   stopped=true;cancel();
+   document.removeEventListener('visibilitychange',visibility);
+   window.removeEventListener('pagehide',stop);
+   view.draw(null);
+ }
+ function visibility(){
+   if(stopped)return;
+   if(!visible()){cancel();view.draw(null);}
+   else if(!active){clearTimeout(timer);run();}
+ }
+ async function run(){
+   if(stopped||active||!visible())return;
+   if(blocked>Date.now()){timer=setTimeout(run,Math.min(2147483647,blocked-Date.now()));return;}
+   const task=active=new AbortController();
+   const timeout=setTimeout(()=>task.abort(),rank?17000:16000);
+   let wait=rank?60000:6000;
+   try{
+     const r=await fetch(url,{headers,cache:'no-store',signal:task.signal});
+     if(active!==task)return;
+     if(!r.ok){
+       const retry=Number(r.headers.get('Retry-After'));
+       if(r.status===429||r.status===503)blocked=Date.now()+Math.max(0,retry||0)*1000;
+       if(r.status===401||r.status===403)blocked=Date.now()+300000;
+       throw Error(r.status===403?'Link inválido. Copie a URL novamente.':r.status===401?'Sessão expirada. Entre novamente.':'Serviço indisponível');
+     }
+     const data=await r.json();
+     if(active!==task)return;
+     failures=0;clearTimeout(expiry);
+     if(rank){
+       view.draw(data.rank);
+       const stamp=data.rank?' · '+new Date(data.rank.at).toLocaleTimeString('pt-BR'):'';
+       notify(data.status+(data.stale?' · último elo conhecido':'')+stamp);
+       if(data.stale)expiry=setTimeout(()=>view.draw(null),Math.max(0,Math.min(180000,data.expiresIn||0)));
+       wait=Math.max(60000,data.wait||60000);
+     }else{
+       if(data.track)data.track.position=Math.min(data.track.duration,data.track.position+(data.age||0));
+       view.draw(data.track);notify(data.status);
+       wait=Math.max(data.track?1500:10000,data.wait||6000);
+     }
+     if(wait>60000)blocked=Date.now()+wait;
+   }catch(err){
+     if(active!==task)return;
+     clearTimeout(expiry);view.draw(null);
+     notify(err.name==='AbortError'?'Tempo esgotado. Nova tentativa automática.':err.message);
+     wait=Math.max(rank?60000:0,Math.min(120000,3000*2**Math.min(++failures,6)));
+   }finally{
+     clearTimeout(timeout);
+     if(active===task){
+       active=null;
+       if(!stopped&&visible())timer=setTimeout(run,Math.min(2147483647,Math.max(wait,blocked-Date.now())));
+     }
+   }
+ }
+ if(!obs)document.addEventListener('visibilitychange',visibility);
+ window.addEventListener('pagehide',stop);
+ run();return stop;
 }
+export function poll(view,url,headers,onStatus=()=>{}){
+ return schedule(view,url,headers,onStatus,false);
+}
+
 // Tipos, paletas e insígnias autorais. O SVG só usa valores desta tabela interna.
 const tiers={
  IRON:['Ferro','#e7b99e','#955c46','#40282e',1],
@@ -227,9 +281,12 @@ export function rankPlayer(root){
  const bar=make('div','rBar',stats),won=make('i','',bar),rate=make('b','rRate',stats);
  const unplaced=make('span','rEmpty',info);
  unplaced.textContent='Sem classificação nesta fila';
- let current;
+ let current,last;
  return {theme(skin){box.className='rank '+(["eclipse","clear","compact","royal","blade","broadcast","orbit","ink"].includes(skin)?skin:'eclipse')},draw(rank){
-   box.hidden=!rank;if(!rank)return;
+   box.hidden=!rank;if(!rank){last=null;return;}
+   const sig=JSON.stringify([rank.name,rank.tier,rank.division,rank.points,rank.wins,rank.losses,rank.queue]);
+   if(sig===last)return;
+   last=sig;
    const palette=tiers[rank.tier]||tiers.UNRANKED;
    if(palette!==current){
      current=palette;
@@ -256,25 +313,10 @@ export function rankPlayer(root){
 
 
 export function rankPoll(view,key,status=()=>{}){
- let done=false,timer,active;
- async function go(){
-  let wait=60000;
-  active=new AbortController();
-  const timeout=setTimeout(()=>active.abort(),17000);
-  try{
-   const r=await fetch('/api/rank',{headers:{Authorization:'Bearer '+key},cache:'no-store',signal:active.signal});
-   if(!r.ok)throw Error(r.status===403?'Link do elo inválido. Copie a URL novamente.':'Falha ao consultar o elo.');
-   const data=await r.json();
-   if(done)return;
-   view.draw(data.rank);
-   status(data.status+(data.rank?' · '+new Date(data.rank.at).toLocaleTimeString('pt-BR'):''));
-   wait=Math.max(60000,Math.min(3600000,data.wait||60000));
-  }catch(e){if(!done){view.draw(null);status(e.name==='AbortError'?'A consulta demorou. Nova tentativa automática.':e.message)}}
-  finally{clearTimeout(timeout);if(!done)timer=setTimeout(go,wait)}
- }
- go();return ()=>{done=true;active?.abort();clearTimeout(timer);view.draw(null)};
+ return schedule(view,'/api/rank',{Authorization:'Bearer '+key},status,true);
 }
 if (document.body.classList.contains('obs')) {
+  window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
   const params=new URLSearchParams(location.search);
   const rank=params.get('tipo')==='elo';
   const root=document.querySelector('#player');
