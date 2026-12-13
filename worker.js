@@ -240,7 +240,7 @@ async function validStep(seed,code,last=-1){
 function secondLogin(){
   return new Response(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="referrer" content="same-origin"><link rel="stylesheet" href="/studio.css"><title>Verificação · Estúdio de áudio</title></head>
-    <body class="console signin"><main class="login-box"><div class="by">CRIADO POR HyaK</div><div class="brand"><i class="mark"></i> HYAKKIZIN1</div>
+    <body class="console signin"><main class="login-box"><span class="by" aria-label="CRIADO POR HyaK"><svg class="mark" viewBox="0 0 36 36" fill="currentColor" aria-hidden="true"><path d="M2 6 8 9 12 23 19 16 14 26 18 34 7 25Z M34 6 28 9 24 22 18 28 20 33 29 25Z M10 3 18 9 26 3 22 15 18 12 14 17Z"/></svg><span>CRIADO POR <b>HyaK</b></span></span><div class="brand"><svg class="mark" viewBox="0 0 36 36" fill="currentColor" aria-hidden="true"><path d="M2 6 8 9 12 23 19 16 14 26 18 34 7 25Z M34 6 28 9 24 22 18 28 20 33 29 25Z M10 3 18 9 26 3 22 15 18 12 14 17Z"/></svg> HYAKKIZIN1</div>
     <h1>Entrar no painel</h1><form action="/login" method="post">
     <label for="key">Chave do painel</label><input type="password" id="key" name="key" autocomplete="current-password" maxlength="128" required>
     <label for="otp">Código do autenticador ou de recuperação</label>
@@ -254,16 +254,16 @@ function guestPage(base) {
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="referrer" content="same-origin"><link rel="stylesheet" href="/studio.css">
     <title>Meu widget · Música na Live</title><script type="module" src="${base}/widget.js"></script></head>
-    <body class="console"><header><div class="brand"><i class="mark"></i> MÚSICA NA LIVE</div>
-    <form action="${base}/logout" method="post"><button class="quiet">Sair</button></form></header>
-    <main class="studio"><div class="heading"><div><p class="kicker">SPOTIFY</p><h1>Meu widget<span>.</span></h1></div><span class="by">CRIADO POR HyaK</span></div>
-    <div class="workspace"><section class="preview"><div class="section-head"><h2>Prévia</h2></div>
+    <body class="console"><header><div class="brand"><svg class="mark" viewBox="0 0 36 36" fill="currentColor" aria-hidden="true"><path d="M2 6 8 9 12 23 19 16 14 26 18 34 7 25Z M34 6 28 9 24 22 18 28 20 33 29 25Z M10 3 18 9 26 3 22 15 18 12 14 17Z"/></svg> MÚSICA NA LIVE</div>
+    <form action="${base}/logout" method="post"><button class="quiet"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H4v16h6M15 7l5 5-5 5M20 12H9"/></svg>Sair</button></form></header>
+    <main class="studio"><div class="heading"><div><p class="kicker">SPOTIFY</p><h1>Meu widget<span>.</span></h1></div><span class="by" aria-label="CRIADO POR HyaK"><svg class="mark" viewBox="0 0 36 36" fill="currentColor" aria-hidden="true"><path d="M2 6 8 9 12 23 19 16 14 26 18 34 7 25Z M34 6 28 9 24 22 18 28 20 33 29 25Z M10 3 18 9 26 3 22 15 18 12 14 17Z"/></svg><span>CRIADO POR <b>HyaK</b></span></span></div>
+    <div class="workspace"><section class="preview"><div class="section-head"><h2><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h20v13H2zM8 21h8M12 17v4"/></svg>Prévia</h2></div>
     <div class="stage"><div id="player"></div></div><div class="monitor-foot" role="status" id="signal">Carregando…</div></section>
-    <section class="controls"><h2>Aparência</h2><fieldset id="themes"><legend>Tema do widget</legend></fieldset>
-    <button class="primary" id="copy" disabled>Copiar URL para o OBS</button>
+    <section class="controls"><h2><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10m4 0h2M4 17h2m4 0h10M14 4h4v6h-4zM6 14h4v6H6z"/></svg>Aparência</h2><fieldset id="themes"><legend>Tema do widget</legend></fieldset>
+    <button class="primary" id="copy" disabled><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h12v2"/></svg>Copiar URL para o OBS</button>
     <input readonly hidden id="manual" aria-label="URL para copiar manualmente"><small>Fonte de navegador</small>
     <p role="status" id="notice"></p></section></div>
-    <details class="guide" open><summary>Como usar no OBS</summary><ol><li>Toque uma música no Spotify. Escolha o tema e clique em <b>Copiar URL para o OBS</b>.</li><li>Na sua cena do OBS, clique em <b>Fontes → + → Navegador</b>. Deixe Arquivo local desmarcado e cole a URL.</li><li>Use largura <b>640</b> e altura <b>288</b>. Clique em OK. Para trocar o tema, cole a nova URL na mesma fonte. Para reduzir, teste o filtro de escala Área. A fonte some em pausa.</li></ol></details><p class="monitor-foot">A URL mostra sua música e é privada. Sair fecha a sessão do site e mantém a fonte do OBS funcionando.</p><small class="privacy">Só o administrador vê horários, navegador, sistema e atividade dos últimos 7 dias. O histórico não guarda IP.</small></main></body></html>`,{headers:{'Content-Type':'text/html; charset=utf-8'}});
+    <details class="guide" open><summary>Como usar no OBS</summary><ol><li>Toque uma música no Spotify. Escolha o tema e clique em <b><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h12v2"/></svg>Copiar URL para o OBS</b>.</li><li>Na sua cena do OBS, clique em <b>Fontes → + → Navegador</b>. Deixe Arquivo local desmarcado e cole a URL.</li><li>Use largura <b>640</b> e altura <b>288</b>. Clique em OK. Para trocar o tema, cole a nova URL na mesma fonte. Para uma fonte menor, use 320 × 144 nas propriedades. A fonte some em pausa.</li></ol></details><p class="monitor-foot">A URL mostra sua música e é privada. Sair fecha a sessão do site e mantém a fonte do OBS funcionando.</p><small class="privacy">Só o administrador vê horários, navegador, sistema e atividade dos últimos 7 dias. O histórico não guarda IP.</small></main></body></html>`,{headers:{'Content-Type':'text/html; charset=utf-8'}});
 }
 const guestScript=`import {player,themes,poll} from '/player.js';
 const base=location.pathname.replace(/\\/$/,''), get=id=>document.getElementById(id);
@@ -551,8 +551,8 @@ export class Studio {
       const reason=url.searchParams.get('aviso');
       const message=reason==='negado'?'Confira se entrou no perfil convidado e se o administrador cadastrou seu e-mail no Spotify.':reason?'Login não concluído. Tente de novo.':'';
       return new Response(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/studio.css"><title>Convite · Música na Live</title>
-        <body class="console signin"><main class="login-box"><div class="by">CRIADO POR HyaK</div><p class="kicker">MÚSICA NA LIVE</p><h1>Seu widget</h1>
-        <p>Entre com a conta do Spotify que recebeu o convite. O widget mostra a faixa atual na sua live.</p>
+        <body class="console signin"><main class="login-box"><span class="by" aria-label="CRIADO POR HyaK"><svg class="mark" viewBox="0 0 36 36" fill="currentColor" aria-hidden="true"><path d="M2 6 8 9 12 23 19 16 14 26 18 34 7 25Z M34 6 28 9 24 22 18 28 20 33 29 25Z M10 3 18 9 26 3 22 15 18 12 14 17Z"/></svg><span>CRIADO POR <b>HyaK</b></span></span><p class="kicker">MÚSICA NA LIVE</p><h1>Seu widget</h1>
+        <p>Use a conta Spotify convidada. Não precisa de senha do site.</p>
         <p>O acesso fica salvo para atualizar a música mesmo depois de sair. Você pode revogá-lo na seção de aplicativos da sua conta Spotify.</p>
         <p role="status">${message}</p><br><a class="primary choice" href="${this.base}/entrar">Entrar com Spotify</a><small class="privacy">Só o administrador vê horários, navegador, sistema e atividade dos últimos 7 dias. O histórico não guarda IP.</small></main></body></html>`,{headers:{'Content-Type':'text/html; charset=utf-8'}});
     }

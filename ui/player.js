@@ -31,6 +31,11 @@ export function player(root) {
   const image=make('img','art',sleeve); image.alt=''; image.crossOrigin='anonymous';
   const info=make('div','info',box);
   const credit=make('a','credit',info); credit.textContent='Spotify'; credit.target='_blank'; credit.rel='noopener noreferrer';
+  const meter=make('span','meter',info);
+  meter.setAttribute('aria-hidden','true');
+  for(let i=0;i<7;i++)make('i','',meter);
+  const motion=make('div','motion',box);motion.setAttribute('aria-hidden','true');
+  for(let i=0;i<5;i++)make('i','',motion);
   const lines=make('div','lines',info);
   function line(cls) {return make('span','run',make('div','clip '+cls,lines));}
   const title=line('title'), artists=line('artists');
@@ -52,8 +57,8 @@ export function player(root) {
       old?.animation?.cancel();
       el.classList.toggle('moving',distance>0);
       let animation;
-      if(distance>0){
-        const speed=Math.min(125,Math.max(16,width*(el===title?.067:.056)))*(reduced.matches?.6:1);
+      if(distance>0 && !reduced.matches){
+        const speed=Math.min(102,Math.max(13,width*(el===title?.061:.05)));
         const run=Math.max(1900,distance*1000/speed),pause=1450;
         const duration=run+2*pause;
         const end='translate3d('+-distance+'px,0,0)',start='translate3d(0px,0,0)';
@@ -94,6 +99,7 @@ export function player(root) {
     track=item; anchor=performance.now();
     if (changed) {
       for(const o of animations.values())o.animation?.cancel();animations.clear();
+      if(!reduced.matches) lines.animate([{opacity:0,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:320,easing:'ease-out'});
       title.textContent=item.title; artists.textContent=item.artists;
       credit.textContent=item.demo?'Demonstração':'Spotify';
       if (/^https:\/\/open\.spotify\.com\/track\/[A-Za-z0-9]{22}$/.test(item.link)) credit.href=item.link;
@@ -152,45 +158,63 @@ const tiers={
  CHALLENGER:['Desafiante','#ffe8aa','#ffb748','#8d4523',10],
  UNRANKED:['Sem elo','#e0e2ef','#8e97ae','#3b4159',0]
 };
+// Heráldica original. Todas as cores e todos os caminhos vêm de constantes locais.
 let badgeSerial=0;
-function insignia(palette){
- const [,ice,mid,deep,n]=palette,id='medal'+(++badgeSerial);
- const metal=n>=8?'#ffdc91':ice,shadow=n>=8?'#88512a':deep;
- const gem=n===10?['#c6ffff','#39dfff','#2246c7']:[ice,mid,deep];
- const fill=k=>'url(#'+id+k+')';
- const gradient=(key,colors,x2=0)=>'<linearGradient id="'+id+key+'" x2="'+x2+'" y2="1">'+colors.map((c,i)=>'<stop offset="'+i/(colors.length-1)+'" stop-color="'+c+'"/>').join('')+'</linearGradient>';
- const wing=n===0?'':`<g>
- <path d="M64 59 9 ${n>=7?22:38} 24 65 51 82 22 72 42 98 76 108Z" fill="#0b1123" stroke="${shadow}" stroke-width="2"/>
- <path d="M65 60 8 ${n>=7?21:36} 39 56 62 69 26 63 46 77 64 81Z" fill="${fill('metal')}"/>
- <path d="M12 ${n>=7?26:39} 62 62 54 62Z M25 63 61 71 53 73Z" fill="#fff"/>
- <path d="M25 75 61 87 70 104 43 94Z" fill="${fill('blade')}"/>
- <path d="M29 77 63 91 48 88Z" fill="${metal}"/>
- ${n>=3?`<path d="M65 63 39 ${n>=8?6:18} 67 35 79 61Z" fill="${fill('blade')}" stroke="${ice}"/><path d="M41 ${n>=8?10:20} 58 33 66 55Z" fill="${ice}"/>`:''}
- ${n>=5?`<path d="M65 99 39 104 55 113 80 114 70 109 49 106Z" fill="${fill('metal')}"/><path d="M18 90 28 94 30 102 20 98Z" fill="${ice}"/>`:''}
- ${n>=8?`<path d="M56 44 13 5 30 38 47 46 27 24Z" fill="${fill('metal')}"/><path d="M6 52 19 71 7 66Z" fill="${ice}"/>`:''}
+function insignia([,light,base,dark,n]){
+ const id='crest'+(++badgeSerial),ref=k=>'url(#'+id+k+')';
+ const sun=n>=8||n===4,top=sun?'#fff1b9':light,bronze=sun?'#c57b2f':base,shade=sun?'#623423':dark;
+ const jewel=n===10?['#edffff','#45eaff','#2861ce','#071446']:['#fff',light,base,dark];
+ const grad=(k,c,x=.22)=>'<linearGradient id="'+id+k+'" x2="'+x+'" y2="1">'+c.map((v,i)=>'<stop offset="'+i/(c.length-1)+'" stop-color="'+v+'"/>').join('')+'</linearGradient>';
+ const path=(d,f,extra='')=>'<path d="'+d+'" fill="'+(f[0]==='#'?f:ref(f))+'" '+extra+'/>';
+ const rim='stroke="'+shade+'" stroke-width="1.4" stroke-linejoin="round"';
+ const feather=(x,y,b,h)=>`<g transform="translate(${x} ${y}) scale(${b} ${h})">
+ ${path('M0 0Q21 19 64 22L78 48Q14 46 0 0Z','steel',rim)}
+ ${path('M0 0Q33 23 65 22L69 31Q24 26 0 0Z','edge')}
+ ${path('M7 10Q25 33 67 32L72 42Q29 39 7 10Z','azure')}
+ ${path('M0 0Q14 16 49 24Q19 21 0 0Z','#fff')}
  </g>`;
- const star=n===0?'M75 71h30v7H75Z':n===1||n===2?'M90 56 104 74 90 91 76 74Z':n===6?'M90 50 105 63 103 84 90 98 77 84 75 63Z M90 61 83 68 84 81 90 88 96 81 97 68Z':'M90 47 96 67 109 73 96 79 90 100 84 79 71 73 84 67Z';
- return `<svg viewBox="0 0 180 146" fill="none" aria-hidden="true"><defs>
- ${gradient('metal',['#fff',metal,shadow,metal,'#fff',shadow],.36)}
- ${gradient('blade',[ice,mid,deep,'#101629',mid])}
- ${gradient('core',['#fff',...gem,'#141529'],.22)}
- ${gradient('steel',['#e7eeff','#546387','#16172a','#8397bd','#101226'])}
- </defs>
- <circle cx="90" cy="73" r="59" stroke="${ice}" opacity=".32" stroke-dasharray="62 31" transform="rotate(15 90 73)"/>
- <circle cx="90" cy="73" r="54" stroke="${metal}" opacity=".6" stroke-dasharray="1 7.48" stroke-width="3"/>
- ${wing}<g transform="translate(180 0) scale(-1 1)">${wing}</g>
- <path d="M90 14 134 52 125 99 90 138 55 99 46 52Z" fill="#091129" stroke="${fill('metal')}" stroke-width="3"/>
- <path d="M90 15 134 52 119 57 90 32 61 57 46 52Z M90 138 55 99 68 102 90 116 112 102 125 99Z" fill="${fill('steel')}"/>
- <path d="M90 25 127 54 119 96 90 125 61 96 53 54Z" stroke="${fill('metal')}" stroke-width="5" fill="#0e1028"/>
- <path d="M90 35 118 58 110 91 90 114 70 91 62 58Z" fill="${fill('core')}" stroke="${gem[0]}" stroke-width="1.6"/>
- <path d="M90 35 82 63 62 58 90 79 70 91 90 114Z" fill="#fff" opacity=".34"/>
- <path d="M118 58 90 79 110 91 90 114 97 81Z" fill="#0b1249" opacity=".51"/>
- <path d="M90 35 118 58 101 55Z M62 58 70 91 71 68Z" fill="white" opacity=".74"/>
- <path d="${star}" fill="white" fill-rule="evenodd"/>
- ${n>=4?`<path d="M70 24 90 ${n>=8?2:7} 110 24 90 17Z M90 122 99 131 90 143 81 131Z" fill="${fill('metal')}"/>`:''}
- ${n===10?`<path d="M60 8 78 16 90 1 102 16 120 8 108 31 90 22 72 31Z" fill="${fill('metal')}"/><path d="M90 8 96 16 90 22 84 16Z" fill="#a0f8ff"/>`:''}
+ const wing=n===0?'':[
+ n>=8?path('M83 75Q37 67 20 6Q54 37 85 37L73 43 57 39Q79 53 91 50Z','edge',rim):'',
+ n>=5?path('M92 72 47 19Q79 37 89 31L80 48 100 63Z','steel',rim)+path('M47 19 83 41 80 48Z','edge'):'',
+ n>=3?feather(n>=7?4:12,n>=7?29:40,1.12,n>=7?1.17:.88):'',
+ feather(n>=3?14:26,n>=3?58:52,.84,.8),
+ n>=2?feather(28,82,.72,.65):'',
+ path('M92 109Q59 121 34 96Q50 130 96 125L110 144Z','steel',rim),
+ path('M34 96Q53 117 84 112L91 118Q56 121 34 96Z','edge'),
+ n>=6?path('M41 118Q61 134 84 128L94 139 65 136 71 132Z','edge'):'',
+ n>=9?path('M7 63 14 77 11 83 4 74ZM30 11 35 23 31 27 27 18Z','stone'):''
+ ].join('');
+ const half=path('M110 30 154 56 142 95 110 141 78 95 66 56Z','steel',rim)+
+ path('M110 30 154 56 134 63 110 43 86 63 66 56Z','edge')+
+ path('M66 56 90 76 110 136 78 95Z','edge')+path('M154 56 130 76 110 136 142 95Z','edge')+
+ path('M74 65 92 80 100 106Z M146 65 128 80 120 106Z','azure');
+ const cuts=[
+ 'M110 54 137 77 110 109 83 77Z','M90 57H130L135 83 110 109 85 83Z',
+ 'M110 53 134 67 130 91 110 110 90 91 86 67Z','M110 48 136 75 110 111 84 75Z',
+ 'M110 48 138 73 110 113 82 73Z','M110 45 136 67 128 92 110 113 92 92 84 67Z',
+ 'M97 52H123L135 64V88L110 113 85 88V64Z','M92 54H128L141 71 110 114 79 71Z',
+ 'M110 43 137 73 125 98 110 114 95 98 83 73Z','M110 47 140 67 110 115 80 67Z','M110 40 137 72 110 115 83 72Z'];
+ const crown=n<3?'':n>=8?path('M70 14 98 30 110 4 122 30 150 14 136 45 110 32 84 45Z','edge',rim)+path('M110 12 118 28 110 35 102 28Z','stone'):path('M79 43 110 14 141 43 110 29Z','edge',rim)+path('M110 20 118 29 110 35 102 29Z','stone');
+ return `<svg viewBox="0 0 220 154" aria-hidden="true" fill="none">
+ <defs>${grad('edge',['#fff',top,bronze,shade,top,'#fff',bronze,shade],.13)}
+ ${grad('steel',[top,shade,'#101932','#06091a',shade,bronze,'#162033'],.48)}
+ ${grad('azure',[light,base,dark,'#090d22',base])}${grad('stone',jewel,.4)}
+ <clipPath id="${id}cut"><path d="${cuts[n]}"/></clipPath></defs>
+ <g class="halo" stroke="${light}" opacity=".52"><circle cx="110" cy="77" r="64" stroke-dasharray="45 22.02"/><circle cx="110" cy="77" r="69" stroke-dasharray="1 11.75" stroke-width="2"/></g>
+ ${wing}<g transform="translate(220 0) scale(-1 1)">${wing}</g>${half}${crown}
+ ${path(cuts[n],'stone','stroke="'+jewel[1]+'" stroke-width="2"')}
+ <g clip-path="${ref('cut')}">
+ ${path('M78 71 96 72 110 115Z M110 43 96 72 78 71Z',jewel[2])}
+ ${path('M110 43 124 72 142 71Z M110 115 124 72 142 71Z',jewel[3])}
+ ${path('M110 43 96 72 124 72Z M110 115 96 72 105 86Z','#ffffff','opacity=".47"')}
+ ${path('M110 115 124 72 105 86Z',jewel[3],'opacity=".57"')}
+ ${path('M76 71 97 70 110 46 100 71 140 71 100 73 110 112 96 73Z','#fff','opacity=".68"')}
+ <path class="shine" d="M32 35H51L11 120H-8Z" fill="#fff" opacity=".72"/></g>
+ ${n===0?path('M97 76H123V82H97Z','#fff'):path('M110 119 118 130 110 145 102 130Z','edge')}
+ <path class="spark" d="M133 46 135 59 149 61 135 63 133 76 131 63 117 61 131 59Z" fill="white"/>
  </svg>`;
 }
+
 export function rankPlayer(root){
  const box=make('article','rank eclipse',root);
  box.hidden=true;
@@ -204,7 +228,7 @@ export function rankPlayer(root){
  const unplaced=make('span','rEmpty',info);
  unplaced.textContent='Sem classificação nesta fila';
  let current;
- return {theme(skin){box.className='rank '+(['eclipse','clear','compact'].includes(skin)?skin:'eclipse')},draw(rank){
+ return {theme(skin){box.className='rank '+(["eclipse","clear","compact","royal","blade","broadcast","orbit","ink"].includes(skin)?skin:'eclipse')},draw(rank){
    box.hidden=!rank;if(!rank)return;
    const palette=tiers[rank.tier]||tiers.UNRANKED;
    if(palette!==current){
@@ -213,6 +237,7 @@ export function rankPlayer(root){
      box.style.setProperty('--gem',palette[1]);box.style.setProperty('--flare',palette[2]);
      tier.textContent=palette[0];box.dataset.high=String(palette[4]>=8);
    }
+   box.dataset.level=rank.tier;
    const [nick,code]=rank.name.split('#');
    user.textContent=nick;tag.textContent=code?'#'+code:'';
    queue.textContent=rank.queue==='RANKED_FLEX_SR'?'Flex':'Solo/Duo';
@@ -260,4 +285,20 @@ if (document.body.classList.contains('obs')) {
   if (/^[A-Za-z0-9_-]{43}$/.test(key || '')) {
     if(rank)rankPoll(view,key);else poll(view,'/api/track',{Authorization:'Bearer '+key});
   }
+}
+
+
+// Apenas nas prévias. A URL da fonte nunca recebe o fundo de teste.
+for (const stage of document.querySelectorAll?.('.console .stage')||[]){
+ const tools=make('div','tools');
+ tools.setAttribute('role','group');tools.setAttribute('aria-label','Teste de fundo e tamanho');
+ stage.before(tools);
+ const buttons=[];
+ for(const [bg,label] of [['dark','Escuro'],['light','Claro'],['tiles','Grade']]){
+   const btn=make('button','',tools);btn.type='button';btn.textContent=label;buttons.push(btn);
+   btn.setAttribute('aria-pressed',String(bg==='dark'));
+   btn.onclick=()=>{stage.dataset.bg=bg;for(const b of buttons)b.setAttribute('aria-pressed',String(b===btn))};
+ }
+ const mini=make('button','',tools);mini.textContent='Pequeno';mini.type='button';mini.setAttribute('aria-pressed','false');
+ mini.onclick=()=>{stage.dataset.mini=String(stage.dataset.mini!=='true');mini.setAttribute('aria-pressed',stage.dataset.mini)};
 }

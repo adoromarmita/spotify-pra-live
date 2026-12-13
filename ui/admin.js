@@ -47,7 +47,7 @@ function friendsPanel(rows) {
     section.innerHTML=`<div class="section-head"><h2 id="friendsTitle">Perfis de amigos</h2><strong id="count"></strong></div>
       <div><p>1. No <a class="quiet" target="_blank" rel="noopener noreferrer" href="https://developer.spotify.com/dashboard">Spotify for Developers</a>, abra o aplicativo e entre em <b>User Management</b>. Cadastre o nome e o e-mail da conta do seu amigo em <b>Add user</b>.</p>
       <p>2. Peça ao amigo que abra o perfil no Spotify e selecione <b>Compartilhar → Copiar link do perfil</b>. Cole o link abaixo.</p>
-      <p>3. Copie o convite e envie ao amigo. Ele entra com o Spotify dele, escolhe um tema e copia a própria URL do OBS. Envie somente o convite. Nunca envie a chave do painel ou sua URL do OBS.</p></div>
+      <p>3. Clique em <b>Copiar convite</b> e envie o link em particular. Seu amigo usa a própria conta Spotify. Não há senha de convidado. Nunca compartilhe a chave do painel.</p></div>
       <form id="friendForm" class="actions"><label for="friendProfile">Perfil do Spotify</label>
       <input id="friendProfile" required maxlength="650" size="32" autocomplete="off" placeholder="Link do perfil ou ID de usuário">
       <button class="primary" id="addFriend">Adicionar perfil</button></form>
