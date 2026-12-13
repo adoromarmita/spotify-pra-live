@@ -1,12 +1,29 @@
 <!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="referrer" content="same-origin">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://i.scdn.co; connect-src 'self'; base-uri 'none'; form-action 'self'">
-<link rel="stylesheet" href="/studio.css"><title>Estúdio de áudio · HYAKKIZIN1</title><script type="module" src="/admin.js"></script></head>
-<body class="console"><header><div class="brand"><i class="mark" aria-hidden="true"></i> HYAKKIZIN1 <span>/ ÁUDIO</span></div><form action="/logout" method="post"><button class="quiet">Sair</button></form></header>
-<main class="studio"><div class="heading"><div><p class="kicker">CONTROLE DE TRANSMISSÃO</p><h1>Estúdio de áudio<span>.</span></h1></div><small id="account">Carregando conta…</small></div>
-<div class="workspace"><section class="preview"><div class="section-head"><h2>Monitor</h2><select aria-label="Origem da prévia" id="mode"><option value="demo">Simulação</option><option value="live">Spotify ao vivo</option></select></div>
+<meta name="referrer" content="same-origin"><link rel="stylesheet" href="/studio.css"><title>Estúdio de transmissão • HYAKKIZIN1</title><script type="module" src="/admin.js"></script></head>
+<body class="console">
+<header><div class="brand"><i class="mark" aria-hidden="true"></i> HYAKKIZIN1 <span>STUDIO</span></div><form action="/logout" method="post"><button class="quiet">Sair</button></form></header>
+<main class="studio">
+<div class="heading"><div><p class="kicker">ESTÚDIO DE TRANSMISSÃO</p><h1 id="pageTitle">Música na live<span>.</span></h1><small id="account">Carregando conta…</small></div><span class="by">CRIADO POR HyaK</span></div>
+<nav class="tabs" aria-label="Áreas do estúdio"><button data-tab="music" aria-pressed="true">Spotify</button><button data-tab="league" aria-pressed="false">Elo do LoL</button><button data-tab="manage" aria-pressed="false">Amigos e segurança</button></nav>
+<p id="notice" role="status"></p>
+<div id="music">
+<div class="workspace"><section class="preview"><div class="section-head"><h2>Prévia</h2><select aria-label="Origem da prévia" id="mode"><option value="demo">Simulação</option><option value="live">Spotify ao vivo</option></select></div>
 <div class="stage"><div id="player"></div></div><div class="monitor-foot"><span id="signal" role="status">Faixa de demonstração</span><button class="quiet" id="pause">Simular pausa</button></div></section>
 <section class="controls"><h2>Aparência</h2><fieldset id="themes"><legend>Tema do widget</legend></fieldset>
 <label for="host">Endereço da fonte</label><select id="host"><option value="worker">Cloudflare</option><option id="pages" value="pages">GitHub Pages</option></select>
-<button class="primary" id="copy" disabled>Copiar URL para o OBS</button><input id="manual" readonly hidden aria-label="URL para copiar manualmente"><small>Fonte de navegador · 520 × 300 px</small></section></div>
-<section class="connection"><div><h2>Conta Spotify</h2><p id="details">Consultando configuração…</p></div><div class="actions"><button id="connect">Conectar Spotify</button><button id="disconnect" class="quiet" hidden>Desconectar</button><button id="rotate" class="quiet">Trocar chave do OBS</button></div></section><p id="notice" role="status"></p></main></body></html>
+<button class="primary" id="copy" disabled>Copiar URL para o OBS</button><input id="manual" readonly hidden aria-label="URL para copiar manualmente"><small>Fonte Navegador · 640 × 288 px</small></section></div>
+<section class="connection"><div><h2>Conta Spotify</h2><p id="details">Consultando configuração.</p></div><div class="actions"><button id="connect">Conectar Spotify</button><button id="disconnect" class="quiet" hidden>Desconectar</button><button id="rotate" class="quiet">Trocar chave do OBS</button></div></section>
+<details class="guide" open><summary>Como colocar a música no OBS</summary><ol><li>Conecte o Spotify, toque uma música e selecione <b>Spotify ao vivo</b>. A simulação só aparece aqui.</li><li>Escolha um tema e clique em <b>Copiar URL para o OBS</b>.</li><li>No OBS, vá a <b>Fontes → + → Navegador</b>. Deixe Arquivo local desmarcado, cole a URL e use 640 de largura e 288 de altura. Clique em OK.</li><li>Para mudar o tema, copie a nova URL e cole nas propriedades da fonte. Ao pausar, o widget some. Para economizar cota, marque <b>Desativar fonte quando não estiver visível</b>.</li></ol></details></div>
+<div id="league" hidden>
+<div class="workspace"><section class="preview"><div class="section-head"><h2>Prévia do elo</h2><select id="rankMode" aria-label="Origem do elo"><option value="demo">Simulação</option><option value="live">Riot ao vivo</option></select></div>
+<div class="stage"><div class="rankRoot" id="rankStage"></div></div><div class="monitor-foot" id="rankSignal" role="status">Dados fictícios</div></section>
+<section class="controls"><h2>Conta do League</h2>
+<form id="rankForm" class="stack"><label for="riotName">Riot ID completo</label><input id="riotName" placeholder="Nome#TAG" required minlength="7" maxlength="40" autocomplete="off">
+<label for="platform">Servidor</label><select id="platform"><option value="br1">Brasil</option><option value="na1">América do Norte</option><option value="la1">América Latina Norte</option><option value="la2">América Latina Sul</option><option value="euw1">Europa Ocidental</option><option value="eun1">Europa Nórdica e Leste</option><option value="kr">Coreia</option><option value="jp1">Japão</option><option value="oc1">Oceania</option><option value="tr1">Turquia</option><option value="ru">Rússia</option><option value="me1">Oriente Médio</option><option value="sg2">Sudeste Asiático</option><option value="tw2">Taiwan</option><option value="vn2">Vietnã</option></select>
+<label for="queue">Fila</label><select id="queue"><option value="RANKED_SOLO_5x5">Solo/Duo</option><option value="RANKED_FLEX_SR">Flex</option></select>
+<button id="rankSave">Salvar conta</button></form>
+<label for="rankSkin">Estilo</label><select id="rankSkin"><option value="eclipse">Eclipse</option><option value="clear">Transparente</option><option value="compact">Compacto</option></select>
+<button id="rankCopy" class="primary" disabled>Copiar URL do elo para o OBS</button><input id="rankManual" readonly hidden aria-label="URL do elo"><small>Fonte Navegador · 640 × 220 px</small><button id="rankRotate" class="quiet" disabled>Trocar chave do elo</button></section></div>
+<details open class="guide"><summary>Como ativar o elo no OBS</summary><p id="riotStatus" role="status"></p><ol><li>Cadastre seu projeto no <a href="https://developer.riotgames.com/" target="_blank" rel="noopener noreferrer">portal da Riot</a>. Guarde a chave no segredo <b>RIOT_API_KEY</b> do Worker na Cloudflare e recarregue esta página.</li><li>Informe Nome#TAG, servidor e fila. Salve e selecione <b>Riot ao vivo</b>. Confira o nome e o elo antes da live.</li><li>Copie a URL e crie outra fonte <b>Navegador</b> com 640 × 220. A consulta ocorre a cada 60 segundos com a fonte ativa. Os resultados podem demorar a aparecer na Riot.</li></ol><small>Projeto independente. A Riot Games não patrocina nem endossa este widget. League of Legends e Riot Games são marcas da Riot Games, Inc.</small></details></div>
+<div id="manage" hidden></div>
+</main></body></html>
