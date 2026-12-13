@@ -113,6 +113,8 @@ function secure(response, ancestors) {
   headers.set('Content-Security-Policy', "default-src 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://i.scdn.co; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors "+ancestors);
   return out;
 }
+// O Studio autoriza a tela. Só o Worker externo resolve os arquivos da versão ativa.
+const view = path => new Response(null,{headers:{'X-Studio-View':path}});
 async function asset(env, request, path) {
   if(path==='/hyak.webp'){
     coverBytes ??= typeof Uint8Array.fromBase64==='function' ? Uint8Array.fromBase64(cover) : Uint8Array.from(atob(cover), x=>x.charCodeAt(0));
@@ -139,6 +141,10 @@ export default {
           forwarded=!!input;
           response=input?await env.STUDIO.get(env.STUDIO.idFromName('principal')).fetch(input):reply('Corpo inválido.',413);
         }
+      }
+      if(forwarded && response.status===200){
+        const page=response.headers.get('X-Studio-View');
+        if(page==='/login'||page==='/admin'||page==='/admin.js') response=await asset(env,req,page);
       }
       if(!forwarded&&ctx?.waitUntil&&env.ADMIN_KEY){
         const event=response.status>=400?'Bloqueado':obs?'Fonte':'Arquivo';
@@ -721,12 +727,12 @@ export class Studio {
     if (p==='/login' && method==='POST')return this.signIn(req);
     const record=session && await this.db.get('session');
     if (!session || !equal(record?.digest,sessionHash) || !(record.until>Date.now())) {
-      if(p==='/'&&method==='GET')return await this.db.get('mfa')?secondLogin():asset(this.env,req,'/login');
+      if(p==='/'&&method==='GET')return await this.db.get('mfa')?secondLogin():view('/login');
       return reply('Abra o painel e entre com sua chave.',401);
     }
     if (method==='GET') {
-      if (p==='/') return asset(this.env,req,'/admin');
-      if (p==='/admin.js') return asset(this.env,req,p);
+      if (p==='/') return view('/admin');
+      if (p==='/admin.js') return view(p);
       if (p==='/callback') return this.callback(url,sessionHash);
       if (p==='/api/access') return this.listAccess(url);
       if (p==='/api/admin') return this.settings();
