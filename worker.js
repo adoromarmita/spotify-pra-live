@@ -6,6 +6,76 @@ const b64 = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace
 const un64 = text => Uint8Array.from(atob(text.replaceAll('-','+').replaceAll('_','/')), c => c.charCodeAt(0));
 const random = () => b64(crypto.getRandomValues(new Uint8Array(32)));
 const hash = async text => b64(await crypto.subtle.digest('SHA-256', enc.encode(text)));
+const equal = (a,b) => {
+  if(typeof a!=='string'||typeof b!=='string')return false;
+  const x=enc.encode(a), y=enc.encode(b);
+  return x.length===y.length && crypto.subtle.timingSafeEqual(x,y);
+};
+const minute=60000;
+const denied=()=>reply('Acesso recusado.',403);
+const waitFor=until=>new Response('Muitas tentativas. Aguarde e tente novamente.',{
+  status:429,headers:{'Retry-After':String(Math.max(1,Math.ceil((until-Date.now())/1000)))}
+});
+// Limite curto por instância. O bloqueio de login também persiste no Studio.
+const bursts=new Map();
+function throttle(table,id,limit,windowMs=minute) {
+  const now=Date.now();
+  let row=table.get(id);
+  if(!row||row.until<=now){
+    if(table.size>=2048)table.delete(table.keys().next().value);
+    row={until:now+windowMs,count:0};
+    table.set(id,row);
+  }
+  return ++row.count>limit?waitFor(row.until):null;
+}
+function source(req){return req.headers.get('CF-Connecting-IP')||'local';}
+async function ingress(req,url,obs) {
+  const {method,headers}=req,p=url.pathname;
+  if(method!=='GET'&&method!=='POST')return new Response(null,{status:405,headers:{Allow:'GET, POST'}});
+  if(req.url.length>8192)return reply('Endereço muito longo.',414);
+  if(method==='GET'&&obs)return null;
+  const route=p.replace(/^\/amigos\/[A-Za-z0-9_-]{43}(?=\/|$)/,'')||'/';
+  const guest=route!==p;
+  if(guest){
+    const allowed=method==='GET'?['/','/entrar','/widget.js','/api/widget','/api/preview']:['/logout'];
+    if(!allowed.includes(route))return reply('Página inexistente.',404);
+  }
+  const isApi=route.startsWith('/api/');
+  const site=headers.get('Sec-Fetch-Site');
+  if((method==='POST'||isApi)&&site&&site!=='same-origin'&&site!=='none')return denied();
+  if(method==='POST'){
+    if(headers.get('Origin')!==url.origin)return denied();
+    if(!['/login','/authorize','/api/friends','/api/security','/disconnect','/rotate','/logout'].includes(route))return reply('Página inexistente.',404);
+    const limit=route==='/login'?512:route==='/api/friends'||route==='/api/security'?2048:0;
+    const type=headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();
+    if(limit&&type!==(route==='/login'?'application/x-www-form-urlencoded':'application/json'))return reply('Formato inválido.',415);
+    if(headers.has('Content-Encoding')||Number(headers.get('Content-Length'))>limit)return reply('Corpo inválido.',413);
+  }
+  if(p==='/api/track'&&!/^Bearer [A-Za-z0-9_-]{43}$/.test(headers.get('Authorization')||''))return denied();
+  if(!guest&&method==='GET'&&!['/','/callback','/admin.js','/api/admin','/api/preview','/api/track'].includes(p))return reply('Página inexistente.',404);
+  const lane=route==='/api/track'||route==='/api/preview'?'play':method==='POST'||route==='/entrar'||route==='/callback'?'auth':'read';
+  return throttle(bursts,lane+':'+source(req),{play:480,auth:40,read:150}[lane]);
+}
+// Lê o corpo antes da seção serializada, inclusive quando não há Content-Length.
+async function bounded(req,url) {
+  if(req.method!=='POST'||!req.body)return req;
+  const max=url.pathname==='/login'?512:['/api/friends','/api/security'].includes(url.pathname)?2048:0;
+  const reader=req.body.getReader(), bytes=new Uint8Array(max);
+  let n=0,expired=false;
+  const timer=setTimeout(()=>{expired=true;reader.cancel().catch(()=>{});},5000);
+  try {
+    for(;;){
+      const {value,done}=await reader.read();
+      if(expired)return null;
+      if(done)break;
+      if(n+value.byteLength>max){reader.cancel().catch(()=>{});return null;}
+      bytes.set(value,n);n+=value.byteLength;
+    }
+  }finally{clearTimeout(timer);}
+  const headers=new Headers(req.headers);
+  headers.delete('Content-Length');
+  return new Request(url.href,{method:'POST',headers,body:n?bytes.slice(0,n):null});
+}
 const json = value => Response.json(value);
 const reply = (message, status = 400) => new Response(message, {status});
 const redirect = (to, cookie) => new Response(null, {status:303, headers: cookie ? {Location:to, 'Set-Cookie':cookie} : {Location:to}});
@@ -25,9 +95,17 @@ function secure(response, ancestors) {
   const headers = out.headers;
   headers.set('Cache-Control','private, no-store');
   headers.set('X-Content-Type-Options','nosniff');
+  headers.set('Strict-Transport-Security','max-age=31536000');
+  headers.set('X-Permitted-Cross-Domain-Policies','none');
+  headers.set('X-DNS-Prefetch-Control','off');
+  if(ancestors==="'none'"){
+    headers.set('X-Frame-Options','DENY');
+    headers.set('Cross-Origin-Opener-Policy','same-origin');
+    headers.set('Cross-Origin-Resource-Policy','same-origin');
+  }
   headers.set('Referrer-Policy','no-referrer');
   headers.set('Permissions-Policy','camera=(), microphone=(), geolocation=()');
-  headers.set('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://i.scdn.co; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors "+ancestors);
+  headers.set('Content-Security-Policy', "default-src 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://i.scdn.co; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors "+ancestors);
   return out;
 }
 async function asset(env, request, path) {
@@ -43,10 +121,15 @@ export default {
     try {
       let response;
       if (req.method === 'GET' && obs) response = await asset(env, req, '/overlay');
-      else if (req.method === 'GET' && ['/player.js','/studio.css','/admin.js','/demo.svg'].includes(url.pathname)) response = await asset(env, req, url.pathname);
-      else if (req.method === 'POST' && req.headers.get('Origin') !== url.origin) response = reply('Origem recusada.',403);
-      else if (!env.ADMIN_KEY || env.ADMIN_KEY.length < 32) response = reply('Configure ADMIN_KEY no Worker com a chave gerada no guia.',503);
-      else response = await env.STUDIO.get(env.STUDIO.idFromName('principal')).fetch(req);
+      else if (req.method === 'GET' && ['/player.js','/studio.css','/demo.svg'].includes(url.pathname)) response = await asset(env, req, url.pathname);
+      else if (!env.ADMIN_KEY || env.ADMIN_KEY.length < 32) response = reply('Serviço indisponível.',503);
+      else {
+        response=await ingress(req,url,obs);
+        if(!response){
+          const input=await bounded(req,url);
+          response=input?await env.STUDIO.get(env.STUDIO.idFromName('principal')).fetch(input):reply('Corpo inválido.',413);
+        }
+      }
       return secure(response, ancestors);
     } catch { return secure(reply('Serviço indisponível. Tente novamente em instantes.',503), ancestors); }
   }
@@ -107,6 +190,88 @@ const guestCookie=(name,value,seconds)=>cookie(value,seconds).replace(cookieName
 function readCookie(req,name) {
   return (req.headers.get('Cookie')||'').split(/;\s*/).find(s=>s.startsWith(name+'='))?.slice(name.length+1)||'';
 }
+// RFC 6238. Chave de 160 bits, 6 dígitos, intervalo de 30 segundos.
+function base32(bytes){
+  let bits=0,value=0,text='';
+  for(const byte of bytes){
+    value=(value<<8)|byte;bits+=8;
+    while(bits>=5){bits-=5;text+='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'[(value>>>bits)&31];}
+  }
+  return text;
+}
+async function totp(seed,step){
+  const key=await crypto.subtle.importKey('raw',un64(seed),{name:'HMAC',hash:'SHA-1'},false,['sign']);
+  const counter=new DataView(new ArrayBuffer(8));
+  counter.setBigUint64(0,BigInt(step));
+  const mac=new DataView(await crypto.subtle.sign('HMAC',key,counter));
+  const number=mac.getUint32(mac.getUint8(19)&15)&0x7fffffff;
+  return String(number%1000000).padStart(6,'0');
+}
+async function validStep(seed,code,last=-1){
+  if(!/^\d{6}$/.test(code))return -1;
+  const step=Math.floor(Date.now()/30000);
+  let matched=-1;
+  for(const t of [step-1,step,step+1]){
+    if(equal(await totp(seed,t),code)&&t>last)matched=t;
+  }
+  return matched;
+}
+function secondLogin(){
+  return new Response(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="referrer" content="same-origin"><link rel="stylesheet" href="/studio.css"><title>Verificação · Estúdio de áudio</title></head>
+    <body class="console signin"><main class="login-box"><div class="brand"><i class="mark"></i> HYAKKIZIN1</div>
+    <h1>Entrar no painel</h1><form action="/login" method="post">
+    <label for="key">Chave do painel</label><input type="password" id="key" name="key" autocomplete="current-password" maxlength="128" required>
+    <label for="otp">Código do autenticador ou de recuperação</label>
+    <input type="password" id="otp" name="otp" autocomplete="one-time-code" maxlength="64" required>
+    <p>Se acabou de usar um código, espere o próximo. O código de recuperação é de uso único e desativa o segundo fator para você configurar outro celular.</p>
+    <button class="primary">Entrar no painel</button></form></main></body></html>`,{headers:{'Content-Type':'text/html; charset=utf-8'}});
+}
+// Página independente. O navegador convidado não recebe a interface administrativa.
+function guestPage(base) {
+  return new Response(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="referrer" content="same-origin"><link rel="stylesheet" href="/studio.css">
+    <title>Meu widget · Música na Live</title><script type="module" src="${base}/widget.js"></script></head>
+    <body class="console"><header><div class="brand"><i class="mark"></i> MÚSICA NA LIVE</div>
+    <form action="${base}/logout" method="post"><button class="quiet">Sair</button></form></header>
+    <main class="studio"><div class="heading"><div><p class="kicker">SPOTIFY</p><h1>Meu widget<span>.</span></h1></div></div>
+    <div class="workspace"><section class="preview"><div class="section-head"><h2>Prévia</h2></div>
+    <div class="stage"><div id="player"></div></div><div class="monitor-foot" role="status" id="signal">Carregando…</div></section>
+    <section class="controls"><h2>Aparência</h2><fieldset id="themes"><legend>Tema do widget</legend></fieldset>
+    <button class="primary" id="copy" disabled>Copiar URL para o OBS</button>
+    <input readonly hidden id="manual" aria-label="URL para copiar manualmente"><small>Fonte de navegador</small>
+    <p role="status" id="notice"></p></section></div>
+    <p class="monitor-foot">A URL mostra sua música e é privada. Sair fecha a sessão do site e mantém a fonte do OBS funcionando.</p></main></body></html>`,{headers:{'Content-Type':'text/html; charset=utf-8'}});
+}
+const guestScript=`import {player,themes,poll} from '/player.js';
+const base=location.pathname.replace(/\\/$/,''), get=id=>document.getElementById(id);
+const view=player(get('player'));
+let theme='glass';
+for(const [name,label] of Object.entries(themes)){
+  const row=document.createElement('label'),input=document.createElement('input'),sample=document.createElement('i');
+  input.type='radio';input.name='theme';input.value=name;input.checked=theme===name;
+  input.onchange=()=>{view.theme(name);theme=name;get('manual').hidden=true;get('manual').value='';get('notice').textContent='';};
+  row.className='choice';sample.className='swatch '+name;
+  row.append(input,sample,label);get('themes').append(row);
+}
+async function ownWidget(){
+  const r=await fetch(base+'/api/widget',{cache:'no-store'});
+  if(!r.ok)throw Error('Abra seu convite e entre novamente.');
+  return r.json();
+}
+get('copy').onclick=async()=>{
+  try{
+    const {key}=await ownWidget();
+    const url=new URL('/',location.origin);
+    url.search=new URLSearchParams({obs:'true',tema:theme});url.hash='k='+key;
+    try{await navigator.clipboard.writeText(url.href);get('notice').textContent='Cole a URL na fonte Navegador do OBS.';}
+    catch{const input=get('manual');input.hidden=false;input.value=url.href;input.select();get('notice').textContent='Use Ctrl+C para copiar.';}
+  }catch(e){get('notice').textContent=e.message;}
+};
+get('copy').disabled=false;
+poll(view,base+'/api/preview',{},s=>{get('signal').textContent=s;});
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});`;
 // A prévia e as cenas de uma mesma conta compartilham a consulta.
 // A seção serializada também impede duas renovações simultâneas do mesmo token.
 export class Studio {
@@ -129,6 +294,99 @@ export class Studio {
     }
     return this.friends;
   }
+  async audit(event){
+    const events=await this.db.get('securityLog')||[];
+    await this.db.put('securityLog',[{event,time:Date.now()},...events.slice(0,11)]);
+  }
+  async seal(kind,value) {
+    const iv=crypto.getRandomValues(new Uint8Array(12));
+    const data=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:enc.encode(kind)},await this.key(),enc.encode(value));
+    return {iv:b64(iv),data:b64(data)};
+  }
+  async open(kind,box) {
+    const data=await crypto.subtle.decrypt({name:'AES-GCM',iv:un64(box.iv),additionalData:enc.encode(kind)},await this.key(),un64(box.data));
+    return new TextDecoder().decode(data);
+  }
+  async check(req,key,verify){
+    const now=Date.now(),id=(await hash(this.env.ADMIN_KEY+'/limit/'+source(req))).slice(0,22);
+    const records=(await this.db.get('attempts2')||[]).filter(v=>v.until>now);
+    const row=records.find(v=>v.id===id);
+    if(row?.count>=6)return waitFor(row.until);
+    const goodKey=equal(await hash(key),await hash(this.env.ADMIN_KEY));
+    const factor=await this.db.get('factorLock');
+    if(goodKey&&factor?.until>now&&factor.count>=6)return waitFor(factor.until);
+    if(goodKey&&await verify()){
+      if(row)await this.db.put('attempts2',records.filter(v=>v!==row));
+      if(factor)await this.db.delete('factorLock');
+      return null;
+    }
+    if(goodKey){
+      const next=factor?.until>now?factor:{count:0,until:now+10*minute};
+      await this.db.put('factorLock',{...next,count:next.count+1});
+    }
+    const failed=row||{id,count:0,until:now+10*minute};
+    failed.count++;
+    await this.db.put('attempts2',[failed,...records.filter(v=>v!==row).slice(0,95)]);
+    if(failed.count===6)await this.audit('Tentativas limitadas por 10 minutos');
+    return reply('Não foi possível confirmar os dados. Confira a chave e, se ativado, use um código novo.',403);
+  }
+  async signIn(req){
+    const form=new URLSearchParams(await req.text());
+    const code=(form.get('otp')||'').trim();
+    let recovered=false;
+    const failure=await this.check(req,form.get('key')||'',async()=>{
+      const mfa=await this.db.get('mfa');
+      if(!mfa)return true;
+      if(equal(mfa.recovery,await hash('recovery/'+code))){
+        await this.db.delete(['mfa','setup','session','flow']);
+        recovered=true;
+        return true;
+      }
+      if(!/^\d{6}$/.test(code))return false;
+      const step=await validStep(await this.open('totp',mfa.box),code,mfa.last);
+      if(step<0)return false;
+      await this.db.put('mfa',{...mfa,last:step});
+      return true;
+    });
+    if(failure)return failure;
+    await this.db.delete(['setup','flow']);
+    await this.audit(recovered?'Recuperação usada · verificação desativada':'Entrada no painel');
+    const id=random();
+    await this.db.put('session',{digest:await hash(this.env.ADMIN_KEY+'/session/'+id),until:Date.now()+12*3600000});
+    return redirect('/',cookie(id,43200));
+  }
+  async security(req,sessionHash) {
+    if(this.guest)return denied();
+    const data=await req.json().catch(()=>null);
+    if(!data||typeof data.op!=='string')return reply('Dados inválidos.');
+    const current=await this.db.get('mfa');
+    if(data.op==='cancel'){await this.db.delete('setup');return json({ok:true});}
+    if(data.op==='begin'&&!current){
+      const failure=await this.check(req,typeof data.key==='string'?data.key:'',async()=>true);
+      if(failure)return failure;
+      const bytes=crypto.getRandomValues(new Uint8Array(20));
+      const recovery=random();
+      await this.db.put('setup',{sessionHash,until:Date.now()+10*minute,box:await this.seal('totp',b64(bytes)),recovery:await hash('recovery/'+recovery)});
+      return json({seed:base32(bytes),recovery});
+    }
+    if(data.op==='enable'&&!current){
+      const pending=await this.db.get('setup');
+      if(!pending||pending.until<Date.now()||!equal(sessionHash,pending.sessionHash))return reply('Configuração expirada. Comece de novo.',409);
+      if(data.saved!==true||typeof data.code!=='string')return reply('Guarde o código de recuperação antes de confirmar.');
+      const step=await validStep(await this.open('totp',pending.box),data.code);
+      if(step<0)return reply('Código inválido. Confira o horário do celular e tente com o próximo código.',403);
+      await this.db.put('mfa',{box:pending.box,recovery:pending.recovery,last:step});
+      await this.audit('Verificação em duas etapas ativada');
+    }else if(data.op==='disable'&&current){
+      const failure=await this.check(req,typeof data.key==='string'?data.key:'',async()=>
+        typeof data.code==='string'&&await validStep(await this.open('totp',current.box),data.code,current.last)>=0);
+      if(failure)return failure;
+      await this.db.delete('mfa');
+      await this.audit('Verificação em duas etapas desativada');
+    }else return reply('Recarregue o painel e tente novamente.',409);
+    await this.db.delete(['setup','flow','session']);
+    return json({ok:true,login:true});
+  }
   async editFriends(req) {
     if(this.guest)return reply('Somente o administrador.',403);
     if(!req.headers.get('Content-Type')?.startsWith('application/json')||Number(req.headers.get('Content-Length'))>2048)return reply('Formulário inválido.');
@@ -145,6 +403,7 @@ export class Studio {
       const row={user,slot:random()};
       await this.db.put('friends',[...list.map(s=>s.guest),row]);
       list.push(new Studio(this.ctx,this.env,row));
+      await this.audit('Perfil de amigo adicionado');
     } else if(action?.operation==='remove') {
       const target=list.find(s=>s.guest.slot===action.slot);
       if(!target)return reply('Perfil não encontrado.',404);
@@ -152,6 +411,7 @@ export class Studio {
       await target.db.delete(['vault','lock','flow','obs','sourceOwner','session','binding']);
       await this.db.put('friends',remaining.map(s=>s.guest));
       this.friends=remaining;
+      await this.audit('Perfil de amigo removido');
     } else return reply('Ação desconhecida.');
     return json({ok:true});
   }
@@ -161,8 +421,7 @@ export class Studio {
       const auth=req.headers.get('Authorization')||'';
       if(!/^Bearer [\w-]{43}$/.test(auth))return reply('Fonte sem acesso.',403);
       for(const s of [this,...await this.roster()]){
-        if(s.overlayKey===undefined)s.overlayKey=(await s.db.get('obs'))||null;
-        if(s.overlayKey&&auth.slice(7)===s.overlayKey)return json(await s.playback());
+        if(equal(auth.slice(7),await s.readOverlay()))return json(await s.playback());
       }
       return reply('Fonte sem acesso.',403);
     }
@@ -178,11 +437,12 @@ export class Studio {
   async guestRoute(req,url,callback) {
     const slot=this.guest.slot, path=url.pathname.slice(this.base.length)||'/';
     const name='perfil-'+slot, pending='login-'+slot;
-    const session=readCookie(req,cookieName+'-'+name);
+    const value=readCookie(req,cookieName+'-'+name);
+    const session=/^[\w-]{43}$/.test(value)?value:'';
     const digest=async value=>hash(this.env.ADMIN_KEY+'/guest/'+slot+'/'+value);
     if(callback) {
       const probe=readCookie(req,cookieName+'-'+pending);
-      if(!probe)return reply('Entre novamente pelo convite.',401);
+      if(!/^[\w-]{43}$/.test(probe))return reply('Entre novamente pelo convite.',401);
       const result=await this.callback(url,await digest(probe));
       const destination=result.headers.get('Location');
       if(!destination)return result;
@@ -198,31 +458,35 @@ export class Studio {
       return redirect((await auth.json()).url,guestCookie(pending,probe,600));
     }
     const record=session&&await this.db.get('session');
-    const valid=record&&record.until>Date.now()&&record.digest===await digest(session);
+    const valid=record&&record.until>Date.now()&&equal(record.digest,await digest(session));
     if(req.method==='GET'&&path==='/'){
-      if(valid)return asset(this.env,req,'/admin');
+      if(valid&&await this.credentials())return guestPage(this.base);
       const reason=url.searchParams.get('aviso');
       const message=reason==='negado'?'Confira se entrou no perfil convidado e se o administrador cadastrou seu e-mail no Spotify.':reason?'Login não concluído. Tente de novo.':'';
       return new Response(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/studio.css"><title>Convite · Música na Live</title>
         <body class="console signin"><main class="login-box"><p class="kicker">MÚSICA NA LIVE</p><h1>Seu widget</h1>
         <p>Entre com a conta do Spotify que recebeu o convite. O widget mostra a faixa atual na sua live.</p>
-        <p>O acesso fica salvo para atualizar a música mesmo com o painel fechado. Você pode desconectar sua conta quando quiser.</p>
+        <p>O acesso fica salvo para atualizar a música mesmo depois de sair. Você pode revogá-lo na seção de aplicativos da sua conta Spotify.</p>
         <p role="status">${message}</p><br><a class="primary choice" href="${this.base}/entrar">Entrar com Spotify</a></main></body></html>`,{headers:{'Content-Type':'text/html; charset=utf-8'}});
     }
     if(!valid)return reply('Entre novamente pelo convite.',401);
-    if(req.method==='GET'&&path==='/api/admin')return this.settings();
+    if(req.method==='GET'&&path==='/widget.js')return new Response(guestScript,{headers:{'Content-Type':'text/javascript; charset=utf-8'}});
+    if(req.method==='GET'&&path==='/api/widget'){
+      if(!await this.credentials())return reply('Abra o convite e entre novamente.',401);
+      return json({key:await this.overlay()});
+    }
     if(req.method==='GET'&&path==='/api/preview')return json(await this.playback());
     if(req.method==='POST'){
-      if(path==='/rotate'){await this.db.delete('obs');this.overlayKey=null;return json({ok:true});}
-      if(path==='/disconnect'){await this.clearAccount();await this.db.delete('session');return json({ok:true});}
       if(path==='/logout'){await this.db.delete(['session','flow']);return redirect(this.base,guestCookie(name,'',0));}
     }
     return reply('Página inexistente.',404);
   }
   async settings() {
+    if(this.guest)return denied();
     const account=await this.credentials();
     const data={connected:!!account,user:account?.user||'',configured:!!this.env.CLIENT_ID&&!!this.env.ALLOWED_USERS?.trim(),key:await this.overlay(),pages:pagesURL(this.env)};
     if(!this.guest){
+      data.security={enabled:!!await this.db.get('mfa'),events:await this.db.get('securityLog')||[]};
       data.friends=[];
       for(const s of await this.roster())data.friends.push({...s.guest,connected:!!await s.db.get('vault')});
     }
@@ -265,41 +529,42 @@ export class Studio {
     await this.db.delete(keys);
     this.tokens=null; this.next=0; this.track=null; this.failures=0; this.status='Conecte o Spotify';
   }
+  async readOverlay() {
+    if(this.overlayKey!==undefined)return this.overlayKey;
+    const stored=await this.db.get('obs');
+    if(!stored)return this.overlayKey=null;
+    if(typeof stored==='string'){
+      if(!/^[\w-]{43}$/.test(stored))return null;
+      await this.db.put('obs',await this.seal('obs',stored));
+      return this.overlayKey=stored;
+    }
+    try{return this.overlayKey=await this.open('obs',stored);}
+    catch{return this.overlayKey=null;}
+  }
   async overlay() {
     // A chave só dá acesso ao resumo da faixa. É independente da sessão do painel.
-    if (!this.overlayKey) this.overlayKey=await this.db.get('obs');
-    if (!this.overlayKey) {
-      this.overlayKey=random();
-      await this.db.put('obs',this.overlayKey);
+    if (!await this.readOverlay()) {
+      const value=random();
+      await this.db.put('obs',await this.seal('obs',value));
+      this.overlayKey=value;
     }
     return this.overlayKey;
   }
   async route(req) {
+    if(this.guest)return denied();
     const url=new URL(req.url), p=url.pathname, method=req.method;
-    const session=(req.headers.get('Cookie') || '').split(/;\s*/).find(s=>s.startsWith(cookieName+'='))?.slice(cookieName.length+1) || '';
+    const value=readCookie(req,cookieName);
+    const session=/^[\w-]{43}$/.test(value)?value:'';
     const sessionHash=await hash(this.env.ADMIN_KEY+'/session/'+session);
-    if (p==='/login' && method==='POST') {
-      const attempt=await this.db.get('attempt');
-      if (attempt?.count>=6 && attempt.until>Date.now()) return reply('Aguarde dez minutos para tentar de novo.',429);
-      if (Number(req.headers.get('Content-Length'))>512 || !req.headers.get('Content-Type')?.startsWith('application/x-www-form-urlencoded')) return reply('Formulário inválido.');
-      const body=await req.text();
-      if (body.length>512) return reply('Formulário muito grande.',413);
-      if (await hash(new URLSearchParams(body).get('key') || '') !== await hash(this.env.ADMIN_KEY)) {
-        const current=attempt?.until>Date.now()?attempt:{count:0,until:Date.now()+600000};
-        await this.db.put('attempt',{...current,count:current.count+1});
-        return reply('Chave incorreta. Volte à página anterior e tente novamente.',403);
-      }
-      const id=random();
-      await this.db.delete('attempt');
-      await this.db.put('session',{digest:await hash(this.env.ADMIN_KEY+'/session/'+id),until:Date.now()+12*3600000});
-      return redirect('/',cookie(id,43200));
-    }
+    if (p==='/login' && method==='POST')return this.signIn(req);
     const record=session && await this.db.get('session');
-    if (!session || record?.digest!==sessionHash || record.until<Date.now()) {
-      return p==='/' && method==='GET' ? asset(this.env,req,'/login') : reply('Abra o painel e entre com sua chave.',401);
+    if (!session || !equal(record?.digest,sessionHash) || !(record.until>Date.now())) {
+      if(p==='/'&&method==='GET')return await this.db.get('mfa')?secondLogin():asset(this.env,req,'/login');
+      return reply('Abra o painel e entre com sua chave.',401);
     }
     if (method==='GET') {
       if (p==='/') return asset(this.env,req,'/admin');
+      if (p==='/admin.js') return asset(this.env,req,p);
       if (p==='/callback') return this.callback(url,sessionHash);
       if (p==='/api/admin') return this.settings();
       if (p==='/api/preview') return json(await this.playback());
@@ -307,9 +572,10 @@ export class Studio {
     if (method==='POST') {
       if (p==='/authorize') return this.authorize(url,sessionHash);
       if (p==='/api/friends') return this.editFriends(req);
-      if (p==='/disconnect') {await this.clearAccount(); return json({ok:true});}
-      if (p==='/rotate') {await this.db.delete('obs'); this.overlayKey=null; return json({ok:true});}
-      if (p==='/logout') {await this.db.delete(['session','flow']); return redirect('/',cookie('',0));}
+      if (p==='/api/security') return this.security(req,sessionHash);
+      if (p==='/disconnect') {await this.clearAccount();await this.audit('Spotify desconectado');return json({ok:true});}
+      if (p==='/rotate') {await this.db.delete('obs'); this.overlayKey=null;await this.audit('Chave do OBS substituída');return json({ok:true});}
+      if (p==='/logout') {await this.db.delete(['session','flow','setup']); return redirect('/',cookie('',0));}
     }
     return reply('Página inexistente.',404);
   }
@@ -322,23 +588,23 @@ export class Studio {
     return json({url:auth.href});
   }
   async callback(url,sessionHash) {
-    let stage='validação da sessão';
+
     try {
     const flow=await this.db.get('flow');
-    if (!flow || flow.end<Date.now() || flow.sessionHash!==sessionHash || flow.state!==url.searchParams.get('state') || flow.callback!==url.origin+'/callback') return reply('Login expirado ou inválido. Volte ao painel.');
+    if (!flow || flow.end<Date.now() || !equal(flow.sessionHash,sessionHash) || !equal(flow.state,url.searchParams.get('state')) || flow.callback!==url.origin+'/callback') return reply('Login expirado ou inválido. Volte ao painel.');
     await this.db.delete('flow'); // Uso único, inclusive quando o usuário cancela.
     const code=url.searchParams.get('code');
     if (!code) return redirect('/?aviso=cancelado');
-    stage='troca do código';
+
     const response=await tokenRequest({grant_type:'authorization_code',code,redirect_uri:flow.callback,client_id:this.env.CLIENT_ID,code_verifier:flow.verifier});
     if (!response.ok) return redirect('/?aviso=oauth');
-    stage='resposta de autorização';
+
     const data=await response.json();
     if (!data.access_token || !data.refresh_token) return redirect('/?aviso=oauth');
-    stage='consulta do perfil';
+
     const me=await spotify(api+'/me',bearer(data.access_token));
     if (!me.ok) return redirect(me.status===403?'/?aviso=negado':'/?aviso=oauth');
-    stage='identificação do perfil';
+
     const {id,account_id}=await me.json();
     if(this.guest) {
       const binding=await this.db.get('binding');
@@ -347,17 +613,16 @@ export class Studio {
     } else if(!this.allowed(id))return redirect('/?aviso=negado');
     const user=this.guest?this.guest.user:id;
     await this.credentials();
-    stage='armazenamento do perfil';
+
     const prior=await this.db.get('sourceOwner');
     if (prior && prior!==user) await this.clearAccount();
     await this.db.put('sourceOwner',user);
-    stage='proteção da sessão';
+
     await this.saveTokens({user,client:this.env.CLIENT_ID,access:data.access_token,refresh:data.refresh_token,expires:Date.now()+Number(data.expires_in)*1000});
     this.track=null; this.next=0; this.failures=0;
     return redirect('/?aviso=conectado');
-    } catch (e) {
-      const cause = ['TypeError','SyntaxError','AbortError','OperationError','DataError','InvalidAccessError','NotSupportedError'].includes(e?.name) ? e.name : 'indisponível';
-      return reply('Não foi possível conectar na etapa de '+stage+' ('+cause+'). Volte ao painel para tentar novamente.',503);
+    } catch {
+      return reply('Não foi possível conectar o Spotify. Volte ao painel e tente novamente.',503);
     }
   }
   async renew(tokens) {
