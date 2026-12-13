@@ -80,25 +80,161 @@ function normalize(data) {
     sampled:Date.now()
   };
 }
-// Um objeto por instalação reúne as cenas do OBS e a prévia em uma única consulta.
+// O proprietário mantém as chaves da instalação original. Cada convidado usa
+// um prefixo aleatório novo, inclusive se o mesmo perfil voltar a ser adicionado.
+function scopedStorage(store, slot) {
+  const name = k => 'guest/'+slot+'/'+k;
+  return {
+    get:k=>store.get(name(k)), put:(k,v)=>store.put(name(k),v),
+    delete:keys=>store.delete([].concat(keys).map(name))
+  };
+}
+function profileId(input) {
+  if (typeof input!=='string') return '';
+  let id=input.trim();
+  if (id.startsWith('https://')) {
+    try {
+      const u=new URL(id);
+      if(u.origin!=='https://open.spotify.com'||u.username||u.password)return '';
+      const found=u.pathname.match(/^\/(?:intl-[a-z-]+\/)?user\/([^/]+)\/?$/i);
+      if(!found)return '';
+      id=decodeURIComponent(found[1]);
+    } catch {return '';}
+  }
+  return /^[\p{L}\p{N}._+~-]{1,128}$/u.test(id)?id:'';
+}
+const guestCookie=(name,value,seconds)=>cookie(value,seconds).replace(cookieName+'=',cookieName+'-'+name+'=');
+function readCookie(req,name) {
+  return (req.headers.get('Cookie')||'').split(/;\s*/).find(s=>s.startsWith(name+'='))?.slice(name.length+1)||'';
+}
+// A prévia e as cenas de uma mesma conta compartilham a consulta.
 // A seção serializada também impede duas renovações simultâneas do mesmo token.
 export class Studio {
-  constructor(ctx, env) {
-    this.ctx=ctx; this.env=env; this.db=ctx.storage;
+  constructor(ctx, env, guest=null) {
+    this.ctx=ctx; this.env=env; this.guest=guest;
+    this.db=guest?scopedStorage(ctx.storage,guest.slot):ctx.storage;
+    this.base=guest?'/amigos/'+guest.slot:'';
     this.next=0; this.failures=0; this.track=null; this.status='Aguardando reprodução';
   }
   fetch(req) {
     return this.ctx.blockConcurrencyWhile(async () => {
-      try { return await this.route(req); }
+      try { return await this.dispatch(req); }
       catch { return reply('Falha temporária. Tente novamente.',503); }
     });
   }
+  async roster() {
+    if(!this.friends) {
+      const saved=await this.db.get('friends')||[];
+      this.friends=saved.map(row=>new Studio(this.ctx,this.env,row));
+    }
+    return this.friends;
+  }
+  async editFriends(req) {
+    if(this.guest)return reply('Somente o administrador.',403);
+    if(!req.headers.get('Content-Type')?.startsWith('application/json')||Number(req.headers.get('Content-Length'))>2048)return reply('Formulário inválido.');
+    const raw=await req.text();
+    if(raw.length>2048)return reply('Dados muito longos.',413);
+    let action;
+    try {action=JSON.parse(raw);} catch {return reply('Dados inválidos.');}
+    const list=await this.roster();
+    if(action?.operation==='add') {
+      const user=profileId(action.profile);
+      if(!user)return reply('Cole o link de um perfil do Spotify ou seu ID de usuário.');
+      if(this.allowed(user)||list.some(s=>s.guest.user===user))return reply('Esse perfil já está cadastrado.',409);
+      if(list.length>=5)return reply('Limite de cinco amigos atingido.',409);
+      const row={user,slot:random()};
+      await this.db.put('friends',[...list.map(s=>s.guest),row]);
+      list.push(new Studio(this.ctx,this.env,row));
+    } else if(action?.operation==='remove') {
+      const target=list.find(s=>s.guest.slot===action.slot);
+      if(!target)return reply('Perfil não encontrado.',404);
+      const remaining=list.filter(s=>s!==target);
+      await target.db.delete(['vault','lock','flow','obs','sourceOwner','session','binding']);
+      await this.db.put('friends',remaining.map(s=>s.guest));
+      this.friends=remaining;
+    } else return reply('Ação desconhecida.');
+    return json({ok:true});
+  }
+  async dispatch(req) {
+    const url=new URL(req.url),path=url.pathname;
+    if(path==='/api/track'&&req.method==='GET'){
+      const auth=req.headers.get('Authorization')||'';
+      if(!/^Bearer [\w-]{43}$/.test(auth))return reply('Fonte sem acesso.',403);
+      for(const s of [this,...await this.roster()]){
+        if(s.overlayKey===undefined)s.overlayKey=(await s.db.get('obs'))||null;
+        if(s.overlayKey&&auth.slice(7)===s.overlayKey)return json(await s.playback());
+      }
+      return reply('Fonte sem acesso.',403);
+    }
+    const guestCallback=path==='/callback'&&req.method==='GET'&&url.searchParams.get('state')?.startsWith('g.');
+    if(path.startsWith('/amigos/')||guestCallback){
+      const slot=guestCallback?url.searchParams.get('state').split('.')[1]:path.split('/')[2];
+      const s=(await this.roster()).find(entry=>entry.guest.slot===slot);
+      if(!s)return reply('Convite inválido ou removido. Peça um novo link ao administrador.',404);
+      return s.guestRoute(req,url,guestCallback);
+    }
+    return this.route(req);
+  }
+  async guestRoute(req,url,callback) {
+    const slot=this.guest.slot, path=url.pathname.slice(this.base.length)||'/';
+    const name='perfil-'+slot, pending='login-'+slot;
+    const session=readCookie(req,cookieName+'-'+name);
+    const digest=async value=>hash(this.env.ADMIN_KEY+'/guest/'+slot+'/'+value);
+    if(callback) {
+      const probe=readCookie(req,cookieName+'-'+pending);
+      if(!probe)return reply('Entre novamente pelo convite.',401);
+      const result=await this.callback(url,await digest(probe));
+      const destination=result.headers.get('Location');
+      if(!destination)return result;
+      if(destination!=='/?aviso=conectado')return redirect(this.base+destination.slice(1),guestCookie(pending,'',0));
+      const id=random();
+      await this.db.put('session',{digest:await digest(id),until:Date.now()+12*3600000});
+      return redirect(this.base+'?aviso=conectado',guestCookie(name,id,43200));
+    }
+    if(req.method==='GET'&&path==='/entrar') {
+      const probe=random();
+      const auth=await this.authorize(url,await digest(probe));
+      if(!auth.ok)return auth;
+      return redirect((await auth.json()).url,guestCookie(pending,probe,600));
+    }
+    const record=session&&await this.db.get('session');
+    const valid=record&&record.until>Date.now()&&record.digest===await digest(session);
+    if(req.method==='GET'&&path==='/'){
+      if(valid)return asset(this.env,req,'/admin');
+      const reason=url.searchParams.get('aviso');
+      const message=reason==='negado'?'Confira se entrou no perfil convidado e se o administrador cadastrou seu e-mail no Spotify.':reason?'Login não concluído. Tente de novo.':'';
+      return new Response(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/studio.css"><title>Convite · Música na Live</title>
+        <body class="console signin"><main class="login-box"><p class="kicker">MÚSICA NA LIVE</p><h1>Seu widget</h1>
+        <p>Entre com a conta do Spotify que recebeu o convite. O widget mostra a faixa atual na sua live.</p>
+        <p>O acesso fica salvo para atualizar a música mesmo com o painel fechado. Você pode desconectar sua conta quando quiser.</p>
+        <p role="status">${message}</p><br><a class="primary choice" href="${this.base}/entrar">Entrar com Spotify</a></main></body></html>`,{headers:{'Content-Type':'text/html; charset=utf-8'}});
+    }
+    if(!valid)return reply('Entre novamente pelo convite.',401);
+    if(req.method==='GET'&&path==='/api/admin')return this.settings();
+    if(req.method==='GET'&&path==='/api/preview')return json(await this.playback());
+    if(req.method==='POST'){
+      if(path==='/rotate'){await this.db.delete('obs');this.overlayKey=null;return json({ok:true});}
+      if(path==='/disconnect'){await this.clearAccount();await this.db.delete('session');return json({ok:true});}
+      if(path==='/logout'){await this.db.delete(['session','flow']);return redirect(this.base,guestCookie(name,'',0));}
+    }
+    return reply('Página inexistente.',404);
+  }
+  async settings() {
+    const account=await this.credentials();
+    const data={connected:!!account,user:account?.user||'',configured:!!this.env.CLIENT_ID&&!!this.env.ALLOWED_USERS?.trim(),key:await this.overlay(),pages:pagesURL(this.env)};
+    if(!this.guest){
+      data.friends=[];
+      for(const s of await this.roster())data.friends.push({...s.guest,connected:!!await s.db.get('vault')});
+    }
+    return json(data);
+  }
   allowed(id) {
+    if(this.guest)return this.guest.user===id;
     return !!id && (this.env.ALLOWED_USERS || '').split(',').map(s=>s.trim()).includes(id);
   }
   async key() {
     if (!this.aes) {
-      const digest = await crypto.subtle.digest('SHA-256',enc.encode('studio-vault/v1/'+this.env.ADMIN_KEY));
+      const digest = await crypto.subtle.digest('SHA-256',enc.encode('studio-vault/v1/'+this.env.ADMIN_KEY+this.base));
       this.aes=await crypto.subtle.importKey('raw',digest,'AES-GCM',false,['encrypt','decrypt']);
     }
     return this.aes;
@@ -142,11 +278,6 @@ export class Studio {
     const url=new URL(req.url), p=url.pathname, method=req.method;
     const session=(req.headers.get('Cookie') || '').split(/;\s*/).find(s=>s.startsWith(cookieName+'='))?.slice(cookieName.length+1) || '';
     const sessionHash=await hash(this.env.ADMIN_KEY+'/session/'+session);
-    if (p==='/api/track' && method==='GET') {
-      const received=req.headers.get('Authorization') || '';
-      if (!received.startsWith('Bearer ') || received.length!==50 || received.slice(7)!==await this.overlay()) return reply('Fonte sem acesso.',403);
-      return json(await this.playback());
-    }
     if (p==='/login' && method==='POST') {
       const attempt=await this.db.get('attempt');
       if (attempt?.count>=6 && attempt.until>Date.now()) return reply('Aguarde dez minutos para tentar de novo.',429);
@@ -170,26 +301,25 @@ export class Studio {
     if (method==='GET') {
       if (p==='/') return asset(this.env,req,'/admin');
       if (p==='/callback') return this.callback(url,sessionHash);
-      if (p==='/api/admin') {
-        const account=await this.credentials();
-        return json({connected:!!account, user:account?.user || '', configured:!!this.env.CLIENT_ID && !!this.env.ALLOWED_USERS?.trim(), key:await this.overlay(), pages:pagesURL(this.env)});
-      }
+      if (p==='/api/admin') return this.settings();
       if (p==='/api/preview') return json(await this.playback());
     }
     if (method==='POST') {
-      if (p==='/authorize') {
-        if (!/^[a-z0-9]{32}$/i.test(this.env.CLIENT_ID || '') || !this.env.ALLOWED_USERS?.trim()) return reply('Confira CLIENT_ID e ALLOWED_USERS no Cloudflare.');
-        const verifier=random(), state=random(), callback=url.origin+'/callback';
-        await this.db.put('flow',{verifier,state,sessionHash,callback,end:Date.now()+600000});
-        const auth=new URL(accounts+'/authorize');
-        auth.search=new URLSearchParams({client_id:this.env.CLIENT_ID,response_type:'code',redirect_uri:callback,scope:'user-read-currently-playing',state,code_challenge_method:'S256',code_challenge:await hash(verifier),show_dialog:'true'});
-        return json({url:auth.href});
-      }
+      if (p==='/authorize') return this.authorize(url,sessionHash);
+      if (p==='/api/friends') return this.editFriends(req);
       if (p==='/disconnect') {await this.clearAccount(); return json({ok:true});}
       if (p==='/rotate') {await this.db.delete('obs'); this.overlayKey=null; return json({ok:true});}
       if (p==='/logout') {await this.db.delete(['session','flow']); return redirect('/',cookie('',0));}
     }
     return reply('Página inexistente.',404);
+  }
+  async authorize(url,sessionHash) {
+    if (!/^[a-z0-9]{32}$/i.test(this.env.CLIENT_ID || '') || !this.env.ALLOWED_USERS?.trim()) return reply('Confira a configuração do Spotify no painel.');
+    const verifier=random(),state=(this.guest?'g.'+this.guest.slot+'.':'')+random(),callback=url.origin+'/callback';
+    await this.db.put('flow',{verifier,state,sessionHash,callback,end:Date.now()+600000});
+    const auth=new URL(accounts+'/authorize');
+    auth.search=new URLSearchParams({client_id:this.env.CLIENT_ID,response_type:'code',redirect_uri:callback,scope:'user-read-currently-playing',state,code_challenge_method:'S256',code_challenge:await hash(verifier),show_dialog:'true'});
+    return json({url:auth.href});
   }
   async callback(url,sessionHash) {
     let stage='validação da sessão';
@@ -209,8 +339,13 @@ export class Studio {
     const me=await spotify(api+'/me',bearer(data.access_token));
     if (!me.ok) return redirect(me.status===403?'/?aviso=negado':'/?aviso=oauth');
     stage='identificação do perfil';
-    const user=(await me.json()).id;
-    if (!this.allowed(user)) return redirect('/?aviso=negado');
+    const {id,account_id}=await me.json();
+    if(this.guest) {
+      const binding=await this.db.get('binding');
+      if(!account_id||(binding?binding!==account_id:!this.allowed(id)))return redirect('/?aviso=negado');
+      if(!binding)await this.db.put('binding',account_id);
+    } else if(!this.allowed(id))return redirect('/?aviso=negado');
+    const user=this.guest?this.guest.user:id;
     await this.credentials();
     stage='armazenamento do perfil';
     const prior=await this.db.get('sourceOwner');
