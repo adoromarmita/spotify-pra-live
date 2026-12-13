@@ -202,23 +202,76 @@ html:has(body.obs){background:transparent!important;color-scheme:only light}
  .player .title{font-size:13px}.player .artists{font-size:11px}
 }
 @media(prefers-reduced-motion:reduce){.vinil .art{animation:none}.player{transition:none}}
-/* Elo do League. O emblema é vetorial e original. */
-.rankRoot{container-type:inline-size;width:min(89%,515px)}
-.obs #player.rankRoot{width:min(95vw,293vh);margin:min(2.4vw,5vh)}
-.rank{display:flex;align-items:center;width:100%;padding:2cqw 3cqw 2cqw 1cqw;gap:2cqw;border-radius:3.6cqw;background:radial-gradient(ellipse at left top,color-mix(in srgb,var(--gem) 23%,transparent),transparent 60%),linear-gradient(120deg,#151521,#0a0b10 75%);color:#fff;box-shadow:inset 0 0 0 .26cqw #ffffff25;line-height:1.2}
-.crest{width:24cqw;flex:none;color:var(--gem)}
-.rInfo{flex:1;min-width:0;display:grid;gap:.72cqw}
-.rUser{font-size:3.85cqw;font-weight:600;color:#e5e7f3;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
-.rTier{font-size:6.45cqw;letter-spacing:-.025em;white-space:nowrap}
-.rStats{font-size:3.8cqw;color:#ededff;white-space:nowrap}
-.rPoints{display:grid;text-align:center;min-width:16cqw;line-height:1.1;color:var(--gem);border-left:.23cqw solid #ffffff36;padding-left:2.5cqw}
-.rPoints b{font-size:7.45cqw;letter-spacing:-.03em}
-.rPoints span{font-size:3.4cqw;font-weight:700;letter-spacing:.1em}
-.rank.clear{background:none;box-shadow:none}.clear .crest{filter:drop-shadow(0 .3cqw .5cqw #0009)}
-.rank.compact{padding:2cqw 4cqw;border-radius:2cqw;box-shadow:inset .9cqw 0 var(--gem)}
-.compact .crest,.compact .rStats{display:none}
-.compact .rTier{font-size:7.5cqw}
-@container(max-width:265px){.rank .rStats{display:none}.rank .rUser{font-size:5cqw}.rank .rTier{font-size:7cqw}.rank .crest{width:20cqw}.compact .crest{display:none}}
+/* HyaK • Elo. Cada fonte usa sua largura real, sem rasterizar o texto. */
+.rankRoot{width:min(91%,570px);container-type:inline-size}
+.obs #player.rankRoot{width:min(96vw,296vh);margin:min(1.9vw,3vh)}
+.rank{
+ --gem:#a4dcff;--flare:#508cff;--ink:#0a0e18;--ice:#eff5ff;--muted:#c3ccde;
+ display:flex;align-items:center;position:relative;isolation:isolate;gap:1.3cqw;
+ font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;color:var(--ice);
+ font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.15;
+ text-rendering:optimizeLegibility;font-kerning:normal;width:100%;
+}
+.rank.eclipse{
+ border-radius:3.6cqw;padding:0 4.5cqw 0 .5cqw;min-height:30cqw;
+ background:radial-gradient(ellipse 44% 125% at 13% 110%,color-mix(in srgb,var(--flare) 18%,transparent),transparent),linear-gradient(115deg,#151929,#0a0d17 65%,#121726);
+ box-shadow:inset 0 0 0 max(1px,.21cqw) #ffffff26,inset 0 .3cqw .7cqw #fafbff07,0 .45cqw .85cqw #0005;
+}
+.rank.eclipse:before{position:absolute;content:"";inset:0;z-index:-1;border-radius:inherit;background:linear-gradient(117deg,transparent 24%,#e4f4ff0f 24.1%,transparent 29%,#ffffff08 29.2%,transparent 29.4%),repeating-linear-gradient(117deg,#fff0 0 1.7cqw,#ffffff0e 1.8cqw 1.93cqw);mask-image:linear-gradient(90deg,#000 0%,#000 21%,transparent 38%)}
+.rank.eclipse:after{content:"";position:absolute;top:0;left:2%;height:.4cqw;width:36%;background:linear-gradient(90deg,transparent,var(--gem),transparent);filter:drop-shadow(0 .2cqw .7cqw var(--flare))}
+.rBadge{width:30.8cqw;position:relative;flex:none}
+.rBadge:before{content:"";position:absolute;inset:-5% 0;z-index:-1;background:radial-gradient(ellipse closest-side,color-mix(in srgb,var(--flare) 44%,transparent),transparent)}
+.rBadge svg{width:100%;display:block;filter:drop-shadow(0 .7cqw .55cqw #03061288)}
+.rContent{min-width:0;flex:1;display:grid;grid-template-columns:minmax(0,1fr);gap:1.55cqw}
+.rHead,.rHeadline,.rStats,.rPoints{display:flex;align-items:baseline;gap:1cqw}
+.rHead{font-size:3.38cqw;letter-spacing:.015em;font-weight:640;align-items:center;gap:.5cqw}
+.rUser{overflow:hidden;text-overflow:ellipsis}
+.rTag{font-size:.9em;color:var(--muted);font-weight:500}
+.rQueue{margin-left:auto;padding-left:1.4cqw;text-transform:uppercase;font-size:2.62cqw;font-weight:700;letter-spacing:.13em;color:var(--gem)}
+.rHeadline{font-size:6.25cqw;letter-spacing:-.04em;line-height:1.12;gap:1.35cqw}
+.rTier{font-weight:740;color:#fff}
+.rDivision{font-weight:660;color:var(--gem)}
+.rPoints{margin-left:auto;gap:.63cqw;color:var(--gem);font-weight:700;font-size:3cqw;letter-spacing:.015em}
+.rPoints b{font-size:5.85cqw;font-weight:720;letter-spacing:-.04em}
+.rStats{font-size:3.32cqw;font-weight:650;gap:1.8cqw;align-items:center}
+.rWins{color:#7ce9c7}.rLosses{color:#ffa5af}
+.rBar{flex:1;min-width:4cqw;height:1.07cqw;border-radius:10px;background:#f68390;overflow:hidden;margin-inline:.7cqw}
+.rBar i{display:block;height:100%;background:#54dcb2;box-shadow:.6cqw 0 0 var(--ink);transition:width .55s ease}
+.rRate{font-weight:700}
+.rEmpty{font-size:3.15cqw;color:var(--muted);font-weight:540}
+.rank.clear{gap:.6cqw;padding:0 2cqw 0 0;text-shadow:0 .3cqw .4cqw #000,0 0 1.2cqw #000,0 0 .32cqw #000}
+.clear .rBadge{width:31cqw}
+.clear .rContent{gap:.8cqw}
+.clear .rHeadline{order:-1;font-size:6.7cqw}
+.clear .rHead{font-size:3.86cqw}
+.clear .rBar{display:none}
+.clear .rStats{font-size:3.6cqw;gap:2.2cqw}
+.clear .rRate:after{content:" WR";font-size:.75em;letter-spacing:.06em}
+.clear .rTag,.clear .rQueue{color:#fff}
+.clear .rQueue{margin:0;padding-left:1cqw}
+.rank.compact{padding:0 4cqw 0 0;gap:.6cqw;border-radius:12cqw 2.6cqw 2.6cqw 12cqw;background:linear-gradient(100deg,color-mix(in srgb,var(--flare) 18%,#0a0b14),#0c0e16f5 45%,#171928f5);box-shadow:inset 0 0 0 max(1px,.2cqw) #ffffff26}
+.compact .rBadge{width:21cqw}
+.compact .rStats,.compact .rEmpty,.compact .rHead{display:none}
+.compact .rHeadline{font-size:7.2cqw;gap:1.6cqw}
+.compact .rPoints{border-left:.26cqw solid #ffffff35;padding-left:2.2cqw;font-size:3.6cqw}
+.compact .rPoints b{font-size:6.5cqw}
+.compact[data-high=true] .rHeadline{font-size:6.7cqw}
+@container(max-width:380px){
+ .rank .rTag{display:none}.rHead{font-size:4cqw}.rQueue{font-size:3cqw}
+ .rStats{font-size:3.8cqw}.rBar{height:1.35cqw}
+ .clear .rHead{font-size:4.25cqw}
+}
+@container(max-width:265px){
+ .rank .rStats,.rank .rQueue,.rank .rEmpty{display:none}
+ .rank .rBadge{width:26cqw}.rank.compact .rBadge{width:20cqw}
+ .rank .rHead{font-size:5.1cqw}
+ .rank .rHeadline{font-size:6.9cqw}.rank[data-high=true] .rHeadline{font-size:6.4cqw}
+ .rank .rPoints{font-size:3.7cqw}.rank .rPoints b{font-size:6.5cqw}
+}
+@media(prefers-reduced-motion:no-preference){.rBadge:before{animation:rankGlow 5s ease-in-out infinite alternate}}
+@keyframes rankGlow{from{opacity:.45}to{opacity:1}}
+#rankDemo{font-size:14px;max-width:100%;min-width:140px}
+#rankDemoLabel{display:flex;align-items:center;gap:10px;font-weight:600;font-size:14px;flex-wrap:wrap;margin:0}
 
 
 /* Estúdio HyaK */
@@ -339,7 +392,7 @@ button:disabled{opacity:.52;cursor:default}
 
 
 .console,.player,.rank{font-synthesis:none;text-rendering:geometricPrecision}
-.console :is(h1,h2,button,label,summary,p,small,select,.brand),.player:not(.limpo,.mono) .info,.rank:not(.clear){text-shadow:0 0 .56px currentColor}
+.console :is(h1,h2,button,label,summary,p,small,select,.brand),.player:not(.limpo,.mono) .info{text-shadow:0 0 .56px currentColor}
 .player .clip:has(.moving){mask-image:linear-gradient(90deg,transparent,#000 1.4%,#000 98.6%,transparent)}
 .player .clip .run{padding-inline:.8cqw}
 .player .sleeve .art{transform-origin:50% 50%}
