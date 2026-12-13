@@ -1,7 +1,5 @@
 import {themes,player,poll} from './player.js';
 const $=id=>document.getElementById(id);
-const base=location.pathname.match(/^\/amigos\/[\w-]{43}\/?$/)?.[0].replace(/\/$/,'')||'';
-if(base)document.querySelector('header form').action=base+'/logout';
 const view=player($('player'));
 let config=null, theme='glass', stop=null, paused=false, demoStart=performance.now(), demoPosition=63000;
 const simulated={title:'Órbita de Saturno',artists:'Atlas Lunar',image:'/demo.svg',duration:223000,link:'',demo:true};
@@ -9,7 +7,7 @@ function note(text) {$('notice').textContent=text;}
 async function call(route,method='GET',payload) {
   const options={method,cache:'no-store'};
   if(payload){options.body=JSON.stringify(payload);options.headers={'Content-Type':'application/json'};}
-  const r=await fetch(base+route,options);
+  const r=await fetch(route,options);
   if (!r.ok) throw new Error(r.status===401?'Sessão expirada. Recarregue o painel.':await r.text());
   return r.json();
 }
@@ -18,7 +16,7 @@ function start() {
   stop?.(); stop=null;
   const live=$('mode').value==='live';
   $('pause').hidden=live;
-  if (live) stop=poll(view,base+'/api/preview',{},s=>{$('signal').textContent=s;});
+  if (live) stop=poll(view,'/api/preview',{},s=>{$('signal').textContent=s;});
   else {
     function render() {view.draw(paused?null:{...simulated,position:demoElapsed()});}
     $('signal').textContent=paused?'Pausa simulada · widget oculto':'Faixa de demonstração';
@@ -39,7 +37,7 @@ $('pause').onclick=()=>{if (!paused) demoPosition=demoElapsed();else demoStart=p
 $('host').onchange=()=>{$('manual').hidden=true;};
 // O convidado nunca recebe a lista de perfis nem as chaves dos demais.
 function friendsPanel(rows) {
-  if(base||!Array.isArray(rows))return;
+  if(!Array.isArray(rows))return;
   let section=$('friends');
   if(!section){
     section=document.createElement('section');
@@ -48,7 +46,7 @@ function friendsPanel(rows) {
     section.innerHTML=`<div class="section-head"><h2 id="friendsTitle">Perfis de amigos</h2><strong id="count"></strong></div>
       <div><p>1. No <a class="quiet" target="_blank" rel="noopener noreferrer" href="https://developer.spotify.com/dashboard">Spotify for Developers</a>, abra o aplicativo e entre em <b>User Management</b>. Cadastre o nome e o e-mail da conta do seu amigo em <b>Add user</b>.</p>
       <p>2. Peça ao amigo que abra o perfil no Spotify e selecione <b>Compartilhar → Copiar link do perfil</b>. Cole o link abaixo.</p>
-      <p>3. Copie o convite e envie ao amigo. Ele entra com o Spotify dele, escolhe um tema e copia a própria URL do OBS. Guarde sua chave de administrador só para você.</p></div>
+      <p>3. Copie o convite e envie ao amigo. Ele entra com o Spotify dele, escolhe um tema e copia a própria URL do OBS. Envie somente o convite. Nunca envie a chave do painel ou sua URL do OBS.</p></div>
       <form id="friendForm" class="actions"><label for="friendProfile">Perfil do Spotify</label>
       <input id="friendProfile" required maxlength="650" size="32" autocomplete="off" placeholder="Link do perfil ou ID de usuário">
       <button class="primary" id="addFriend">Adicionar perfil</button></form>
@@ -105,6 +103,91 @@ function friendsPanel(rows) {
     item.append(label,actions);$('friendRows').append(item);
   }
 }
+function securityPanel(info) {
+  if(!info)return;
+  const section=document.createElement('section');
+  section.className='connection';section.id='security';
+  section.setAttribute('aria-labelledby','securityTitle');
+  section.innerHTML=`<div><h2 id="securityTitle">Segurança do painel</h2>
+    <p id="securityStatus"></p><p>A verificação protege a entrada do administrador. O OBS continua funcionando.</p></div>
+    <button type="button" id="configureMfa"></button>
+    <div class="controls" hidden id="mfaBox">
+      <p>Faça a configuração fora da transmissão. Não compartilhe sua tela nem envie seus códigos.</p>
+      <form id="mfaKey" class="actions" method="post" autocomplete="off">
+        <label for="proof">Chave atual do painel</label>
+        <input type="password" id="proof" maxlength="128" required autocomplete="off">
+        <label id="currentLabel" for="currentOtp">Código do aplicativo</label>
+        <input id="currentOtp" type="password" inputmode="numeric" size="8" maxlength="6" autocomplete="one-time-code">
+        <button class="primary" id="mfaNext">Continuar</button>
+      </form>
+      <form id="mfaConfirm" hidden method="post" autocomplete="off">
+        <p>1. No aplicativo autenticador, adicione uma conta com chave manual. Escolha código baseado em tempo, de 6 dígitos. Use o nome <b>HYAKKIZIN1</b>.</p>
+        <p><label for="seed">Chave de configuração</label> <input id="seed" size="25" readonly></p>
+        <p>2. Salve o código de recuperação no seu gerenciador de senhas. Ele aparece uma vez e permite recuperar o acesso com a chave do painel.</p>
+        <p><label for="rescue">Código de recuperação</label> <input id="rescue" size="25" readonly></p>
+        <p><label><input type="checkbox" id="saved" required> Guardei meu código de recuperação</label></p>
+        <p>3. Confirme o código do celular em até 10 minutos. Depois, entre novamente com o próximo código.</p>
+        <div class="actions"><label for="otpCode">Código de 6 dígitos</label>
+        <input id="otpCode" inputmode="numeric" pattern="[0-9]{6}" type="password" size="8" maxlength="6" autocomplete="one-time-code" required>
+        <button class="primary">Confirmar e ativar</button></div>
+      </form>
+      <button id="cancelSetup" type="button" class="quiet">Cancelar</button>
+    </div>
+    <details><summary>Atividade recente</summary><ol id="securityEvents"></ol></details>
+    <span role="status" id="securityNote"></span>`;
+  if($('security'))$('security').replaceWith(section);
+  else document.querySelector('.studio').append(section);
+  const active=info.enabled;
+  $('securityStatus').textContent='Verificação em duas etapas '+(active?'ativada':'desativada');
+  $('configureMfa').textContent=active?'Desativar verificação':'Configurar autenticador';
+  $('currentOtp').required=active;
+  $('currentOtp').hidden=$('currentLabel').hidden=!active;
+  if(active)$('mfaNext').textContent='Desativar e sair';
+  for(const item of info.events){
+    const row=document.createElement('li');
+    row.textContent=new Date(item.time).toLocaleString('pt-BR')+' · '+item.event;
+    $('securityEvents').append(row);
+  }
+  if(!info.events.length)$('securityEvents').textContent='Nenhum evento registrado ainda.';
+  const message=text=>{$('securityNote').textContent=text;};
+  const wipe=()=>{
+    for(const name of ['proof','currentOtp','otpCode','seed','rescue'])$(name).value='';
+    $('saved').checked=false;
+    $('mfaBox').hidden=$('mfaConfirm').hidden=true;
+    $('configureMfa').hidden=$('mfaKey').hidden=false;
+  };
+  let timer, pending=false;
+  const action=async data=>{
+    if(pending)return;
+    pending=true;message('');
+    for(const b of section.querySelectorAll('button'))b.disabled=true;
+    try{
+      const result=await call('/api/security','POST',data);
+      if(result.login){wipe();location.replace('/');return;}
+      if(data.op==='begin'){
+        $('mfaKey').hidden=true;$('mfaConfirm').hidden=false;
+        $('seed').value=result.seed;$('rescue').value=result.recovery;
+        timer=setTimeout(()=>{if(section.isConnected){wipe();message('Configuração expirada. Comece de novo.');}},600000);
+      }
+    }catch(e){message(e.message);}
+    finally{pending=false;for(const b of section.querySelectorAll('button'))b.disabled=false;}
+  };
+  $('configureMfa').onclick=()=>{message('');$('configureMfa').hidden=true;$('mfaBox').hidden=false;$('proof').focus();};
+  $('cancelSetup').onclick=()=>{clearTimeout(timer);wipe();action({op:'cancel'});};
+  $('mfaKey').onsubmit=e=>{
+    e.preventDefault();
+    const key=$('proof').value,code=$('currentOtp').value;
+    $('proof').value=$('currentOtp').value='';
+    action({op:active?'disable':'begin',key,code});
+  };
+  $('mfaConfirm').onsubmit=e=>{
+    e.preventDefault();
+    const code=$('otpCode').value;$('otpCode').value='';
+    action({op:'enable',code,saved:$('saved').checked});
+  };
+  window.onpagehide=()=>{clearTimeout(timer);wipe();};
+}
+window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});
 async function setup() {
   config=await call('/api/admin');$('copy').disabled=false;
   $('pages').disabled=!config.pages;
@@ -113,6 +196,7 @@ async function setup() {
   $('connect').disabled=!config.configured;$('disconnect').hidden=!config.connected;
   $('connect').textContent=config.connected?'Reconectar':'Conectar Spotify';
   friendsPanel(config.friends);
+  securityPanel(config.security);
   $('manual').hidden=true;
 }
 $('copy').onclick=async ()=>{
@@ -121,16 +205,15 @@ $('copy').onclick=async ()=>{
   try {await navigator.clipboard.writeText(link.href);note('URL copiada. Cole na fonte Navegador do OBS.');}
   catch {$('manual').hidden=false;$('manual').value=link.href;$('manual').select();note('Pressione Ctrl+C para copiar a URL selecionada.');}
 };
-$('connect').onclick=async ()=>{try {location.assign(base?base+'/entrar':(await call('/authorize','POST')).url);} catch(e){note(e.message);}};
+$('connect').onclick=async ()=>{try {location.assign((await call('/authorize','POST')).url);} catch(e){note(e.message);}};
 async function change(path,question,message) {
   if (!confirm(question)) return;
-  try {await call(path,'POST');if(base&&path==='/disconnect'){location.replace(base);return;}await setup();note(message);start();} catch(e){note(e.message);}
+  try {await call(path,'POST');await setup();note(message);start();} catch(e){note(e.message);}
 }
 $('disconnect').onclick=()=>change('/disconnect','Desconectar o Spotify e invalidar as URLs atuais do OBS?','Spotify desconectado. As URLs anteriores foram invalidadas.');
 $('rotate').onclick=()=>change('/rotate','Trocar a chave? Será preciso colar uma nova URL em cada fonte do OBS.','Chave trocada. Copie a nova URL para o OBS.');
 const alerts={cancelado:'Login cancelado.',oauth:'Falha no login. Confira o Client ID e a Redirect URI.',negado:'Conta recusada. Confira ALLOWED_USERS e o User Management do Spotify.',conectado:'Spotify conectado.'};
 const aviso=new URLSearchParams(location.search).get('aviso');
-if(base)alerts.negado='Confira se entrou com o perfil convidado e se o administrador adicionou seu e-mail no Spotify.';
-if (Object.hasOwn(alerts,aviso)) {note(alerts[aviso]);history.replaceState(null,'',base||'/');}
+if (Object.hasOwn(alerts,aviso)) {note(alerts[aviso]);history.replaceState(null,'','/');}
 setup().then(()=>{if(aviso==='conectado'){$('mode').value='live';start();}}).catch(e=>note(e.message));
 start();
