@@ -1,3 +1,5 @@
+import {cover} from './art.js';
+let coverBytes;
 // Leva a autenticação e a consulta ao Spotify para fora do navegador.
 const accounts = 'https://accounts.spotify.com';
 const api = 'https://api.spotify.com/v1';
@@ -110,6 +112,10 @@ function secure(response, ancestors) {
   return out;
 }
 async function asset(env, request, path) {
+  if(path==='/hyak.webp'){
+    coverBytes ??= typeof Uint8Array.fromBase64==='function' ? Uint8Array.fromBase64(cover) : Uint8Array.from(atob(cover), x=>x.charCodeAt(0));
+    return new Response(coverBytes,{headers:{'Content-Type':'image/webp'}});
+  }
   // Somente o roteador interno escolhe o arquivo a servir.
   return env.ASSETS.fetch(new Request(new URL(path, request.url), {headers:{Accept:'*/*'}}));
 }
