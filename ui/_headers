@@ -1,0 +1,23 @@
+/player.js
+  Cache-Control: public, max-age=300, must-revalidate
+  Cross-Origin-Resource-Policy: same-origin
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+  Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; base-uri 'none'
+
+/studio.css
+  Cache-Control: public, max-age=300, must-revalidate
+  Cross-Origin-Resource-Policy: same-origin
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+  Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; base-uri 'none'
+
+/demo.svg
+  Cache-Control: public, max-age=300, must-revalidate
+  Cross-Origin-Resource-Policy: same-origin
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+  Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; base-uri 'none'
