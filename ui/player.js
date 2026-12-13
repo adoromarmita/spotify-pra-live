@@ -138,25 +138,98 @@ export function poll(view,url,headers,onStatus=()=>{}) {
   }
   update();return ()=>{stopped=true;active?.abort();clearTimeout(timer);view.draw(null);};
 }
-const tiers={IRON:['Ferro','#e99778'],BRONZE:['Bronze','#ffad77'],SILVER:['Prata','#c7e2ed'],GOLD:['Ouro','#ffda72'],PLATINUM:['Platina','#77f4ed'],EMERALD:['Esmeralda','#6ef1aa'],DIAMOND:['Diamante','#93bcff'],MASTER:['Mestre','#de9afa'],GRANDMASTER:['Grão-Mestre','#ff767b'],CHALLENGER:['Desafiante','#89ebff'],UNRANKED:['Sem elo','#c8c9de']};
+// Tipos, paletas e insígnias autorais. O SVG só usa valores desta tabela interna.
+const tiers={
+ IRON:['Ferro','#e7b99e','#955c46','#40282e',1],
+ BRONZE:['Bronze','#ffbf86','#dc7433','#622225',2],
+ SILVER:['Prata','#dcf5ff','#7fa5c9','#2b4266',3],
+ GOLD:['Ouro','#ffe39b','#faac28','#9a410c',4],
+ PLATINUM:['Platina','#95faff','#2fb3c9','#224c81',5],
+ EMERALD:['Esmeralda','#8dffce','#20dc90','#00605c',6],
+ DIAMOND:['Diamante','#a4dcff','#508cff','#4524a6',7],
+ MASTER:['Mestre','#efbdff','#c263ff','#591ba2',8],
+ GRANDMASTER:['Grão-Mestre','#ffa798','#ff434f','#8c123e',9],
+ CHALLENGER:['Desafiante','#ffe8aa','#ffb748','#8d4523',10],
+ UNRANKED:['Sem elo','#e0e2ef','#8e97ae','#3b4159',0]
+};
+let badgeSerial=0;
+function insignia(palette){
+ const [,ice,mid,deep,n]=palette,id='medal'+(++badgeSerial);
+ const metal=n>=8?'#ffdc91':ice,shadow=n>=8?'#88512a':deep;
+ const gem=n===10?['#c6ffff','#39dfff','#2246c7']:[ice,mid,deep];
+ const fill=k=>'url(#'+id+k+')';
+ const gradient=(key,colors,x2=0)=>'<linearGradient id="'+id+key+'" x2="'+x2+'" y2="1">'+colors.map((c,i)=>'<stop offset="'+i/(colors.length-1)+'" stop-color="'+c+'"/>').join('')+'</linearGradient>';
+ const wing=n===0?'':`<g>
+ <path d="M64 59 9 ${n>=7?22:38} 24 65 51 82 22 72 42 98 76 108Z" fill="#0b1123" stroke="${shadow}" stroke-width="2"/>
+ <path d="M65 60 8 ${n>=7?21:36} 39 56 62 69 26 63 46 77 64 81Z" fill="${fill('metal')}"/>
+ <path d="M12 ${n>=7?26:39} 62 62 54 62Z M25 63 61 71 53 73Z" fill="#fff"/>
+ <path d="M25 75 61 87 70 104 43 94Z" fill="${fill('blade')}"/>
+ <path d="M29 77 63 91 48 88Z" fill="${metal}"/>
+ ${n>=3?`<path d="M65 63 39 ${n>=8?6:18} 67 35 79 61Z" fill="${fill('blade')}" stroke="${ice}"/><path d="M41 ${n>=8?10:20} 58 33 66 55Z" fill="${ice}"/>`:''}
+ ${n>=5?`<path d="M65 99 39 104 55 113 80 114 70 109 49 106Z" fill="${fill('metal')}"/><path d="M18 90 28 94 30 102 20 98Z" fill="${ice}"/>`:''}
+ ${n>=8?`<path d="M56 44 13 5 30 38 47 46 27 24Z" fill="${fill('metal')}"/><path d="M6 52 19 71 7 66Z" fill="${ice}"/>`:''}
+ </g>`;
+ const star=n===0?'M75 71h30v7H75Z':n===1||n===2?'M90 56 104 74 90 91 76 74Z':n===6?'M90 50 105 63 103 84 90 98 77 84 75 63Z M90 61 83 68 84 81 90 88 96 81 97 68Z':'M90 47 96 67 109 73 96 79 90 100 84 79 71 73 84 67Z';
+ return `<svg viewBox="0 0 180 146" fill="none" aria-hidden="true"><defs>
+ ${gradient('metal',['#fff',metal,shadow,metal,'#fff',shadow],.36)}
+ ${gradient('blade',[ice,mid,deep,'#101629',mid])}
+ ${gradient('core',['#fff',...gem,'#141529'],.22)}
+ ${gradient('steel',['#e7eeff','#546387','#16172a','#8397bd','#101226'])}
+ </defs>
+ <circle cx="90" cy="73" r="59" stroke="${ice}" opacity=".32" stroke-dasharray="62 31" transform="rotate(15 90 73)"/>
+ <circle cx="90" cy="73" r="54" stroke="${metal}" opacity=".6" stroke-dasharray="1 7.48" stroke-width="3"/>
+ ${wing}<g transform="translate(180 0) scale(-1 1)">${wing}</g>
+ <path d="M90 14 134 52 125 99 90 138 55 99 46 52Z" fill="#091129" stroke="${fill('metal')}" stroke-width="3"/>
+ <path d="M90 15 134 52 119 57 90 32 61 57 46 52Z M90 138 55 99 68 102 90 116 112 102 125 99Z" fill="${fill('steel')}"/>
+ <path d="M90 25 127 54 119 96 90 125 61 96 53 54Z" stroke="${fill('metal')}" stroke-width="5" fill="#0e1028"/>
+ <path d="M90 35 118 58 110 91 90 114 70 91 62 58Z" fill="${fill('core')}" stroke="${gem[0]}" stroke-width="1.6"/>
+ <path d="M90 35 82 63 62 58 90 79 70 91 90 114Z" fill="#fff" opacity=".34"/>
+ <path d="M118 58 90 79 110 91 90 114 97 81Z" fill="#0b1249" opacity=".51"/>
+ <path d="M90 35 118 58 101 55Z M62 58 70 91 71 68Z" fill="white" opacity=".74"/>
+ <path d="${star}" fill="white" fill-rule="evenodd"/>
+ ${n>=4?`<path d="M70 24 90 ${n>=8?2:7} 110 24 90 17Z M90 122 99 131 90 143 81 131Z" fill="${fill('metal')}"/>`:''}
+ ${n===10?`<path d="M60 8 78 16 90 1 102 16 120 8 108 31 90 22 72 31Z" fill="${fill('metal')}"/><path d="M90 8 96 16 90 22 84 16Z" fill="#a0f8ff"/>`:''}
+ </svg>`;
+}
 export function rankPlayer(root){
  const box=make('article','rank eclipse',root);
  box.hidden=true;
- box.innerHTML='<svg class="crest" viewBox="0 0 120 120" fill="none" aria-hidden="true"><defs><linearGradient id="gem" x2="0.4" y2="1"><stop stop-color="white"/><stop offset=".55" stop-color="currentColor"/><stop offset="1" stop-color="currentColor" stop-opacity=".4"/></linearGradient></defs><path d="M60 5 92 43 84 81 60 110 36 81 28 43Z" fill="#191628" stroke="currentColor" stroke-width="3"/><g fill="url(#gem)"><path d="M60 16 81 48 60 87 39 48Z"/><path d="m4 25 27 20 13 35-29-21 19 6-21-19Zm112 0L89 45 76 80l29-21-19 6 21-19Z"/><path d="m15 70 33 17 12 19 12-19 33-17-45 45Z"/></g><path d="M60 16v71L39 48Z" fill="#fff" opacity=".29"/><path d="m60 87 21-39-21 10-21-10Z" fill="#16132c" opacity=".5"/><path d="m60 33 9 14-9 14-9-14Z" fill="white"/></svg>';
- const info=make('div','rInfo',box),user=make('div','rUser',info),tier=make('strong','rTier',info),stats=make('div','rStats',info);
- const points=make('div','rPoints',box),num=make('b','',points),unit=make('span','',points);
+ const badge=make('div','rBadge',box),info=make('div','rContent',box);
+ const head=make('div','rHead',info),user=make('div','rUser',head),tag=make('span','rTag',head),queue=make('span','rQueue',head);
+ const main=make('div','rHeadline',info),tier=make('strong','rTier',main),div=make('span','rDivision',main);
+ const points=make('span','rPoints',main),num=make('b','',points),unit=make('span','',points);
+ unit.textContent='PDL';
+ const stats=make('div','rStats',info),wins=make('span','rWins',stats),losses=make('span','rLosses',stats);
+ const bar=make('div','rBar',stats),won=make('i','',bar),rate=make('b','rRate',stats);
+ const unplaced=make('span','rEmpty',info);
+ unplaced.textContent='Sem classificação nesta fila';
+ let current;
  return {theme(skin){box.className='rank '+(['eclipse','clear','compact'].includes(skin)?skin:'eclipse')},draw(rank){
    box.hidden=!rank;if(!rank)return;
-   const [label,color]=tiers[rank.tier]||tiers.UNRANKED;
-   box.style.setProperty('--gem',color);
-   const div=['MASTER','GRANDMASTER','CHALLENGER'].includes(rank.tier)?'':rank.division||'';
-   user.textContent=rank.name;
-   tier.textContent=(label+' '+div).trim();
+   const palette=tiers[rank.tier]||tiers.UNRANKED;
+   if(palette!==current){
+     current=palette;
+     badge.innerHTML=insignia(palette);
+     box.style.setProperty('--gem',palette[1]);box.style.setProperty('--flare',palette[2]);
+     tier.textContent=palette[0];box.dataset.high=String(palette[4]>=8);
+   }
+   const [nick,code]=rank.name.split('#');
+   user.textContent=nick;tag.textContent=code?'#'+code:'';
+   queue.textContent=rank.queue==='RANKED_FLEX_SR'?'Flex':'Solo/Duo';
+   div.textContent=palette[4]<8&&palette[4]?rank.division||'':'';
+   div.hidden=!div.textContent;
    const played=rank.wins+rank.losses;
-   stats.textContent=(rank.queue==='RANKED_FLEX_SR'?'Flex':'Solo/Duo')+(played?'   ·   '+rank.wins+'V  '+rank.losses+'D   ·   '+Math.round(rank.wins/played*100)+'%':'');
-   num.textContent=rank.points??'—';unit.textContent='PDL';
+   stats.hidden=!played;unplaced.hidden=palette[4]!==0;
+   if(played){
+     const pct=Math.round(rank.wins*100/played);
+     wins.textContent=rank.wins+'V';losses.textContent=rank.losses+'D';
+     rate.textContent=pct+'%';won.style.width=pct+'%';
+   }
+   points.hidden=!palette[4];num.textContent=String(rank.points??0);
  }};
 }
+
+
 export function rankPoll(view,key,status=()=>{}){
  let done=false,timer,active;
  async function go(){
