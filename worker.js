@@ -19,7 +19,8 @@ const waitFor=until=>new Response('Muitas tentativas. Aguarde e tente novamente.
   status:429,headers:{'Retry-After':String(Math.max(1,Math.ceil((until-Date.now())/1000)))}
 });
 // Limite curto por instância. O bloqueio de login também persiste no Studio.
-const bursts=new Map(), burstSalt=random();
+const bursts=new Map();
+let burstSalt;
 function throttle(table,id,limit,windowMs=minute) {
   const now=Date.now();
   let row=table.get(id);
@@ -56,6 +57,7 @@ async function ingress(req,url,obs) {
   if((p==='/api/track'||p==='/api/rank')&&!/^Bearer [A-Za-z0-9_-]{43}$/.test(headers.get('Authorization')||''))return denied();
   if(!guest&&method==='GET'&&!['/','/callback','/admin.js','/api/admin','/api/preview','/api/track','/api/rank','/api/access'].includes(p))return reply('Página inexistente.',404);
   const lane=route==='/api/track'||route==='/api/preview'?'play':method==='POST'||route==='/entrar'||route==='/callback'?'auth':'read';
+  burstSalt ??= random();
   return throttle(bursts,lane+':'+(await hash(burstSalt+source(req))).slice(0,22),{play:480,auth:40,read:150}[lane]);
 }
 // Lê o corpo antes da seção serializada, inclusive quando não há Content-Length.
