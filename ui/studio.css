@@ -5,49 +5,145 @@
 body{margin:0}
 html:has(body.obs){background:transparent!important;color-scheme:only light}
 .obs{background:transparent!important;overflow:hidden}
-.obs #player{padding:14px;width:min(100%,520px)}
-.player{--cover:116 99 214;width:min(100%,460px);position:relative;isolation:isolate;display:flex;align-items:center;gap:18px;padding:15px;border:1px solid #ffffff29;border-radius:20px;color:#fff;opacity:0;visibility:hidden;transform:translateY(8px);transition:opacity .38s,transform .38s,visibility 0s .38s}
-.player.on{opacity:1;transform:none;visibility:visible;transition-delay:0s}
-.sleeve{width:84px;aspect-ratio:1;flex:none;display:grid;place-items:center;border-radius:10px;overflow:hidden;background:linear-gradient(145deg,#625589,#262737);position:relative}
-.sleeve:before{content:"♪";font:32px Georgia;color:#ddd8eb}
-.art{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
-.info{flex:1;min-width:0}
-.credit,.kicker,.monitor-foot,.times,.brand span,.controls>small,.heading small{font-family:Consolas,"Courier New",monospace}
-.credit{color:#f6f4ff;text-transform:uppercase;font-size:10px;letter-spacing:.12em;font-weight:700;text-decoration:none}
-.credit[href]:hover{text-decoration:underline}
-.lines{margin:5px 0 10px}
-.clip{overflow:hidden;min-width:0;line-height:1.25}
-.run{width:max-content;display:block;white-space:nowrap}
-.title{font-size:22px;font-weight:680;letter-spacing:-.035em}
-.artists{font-size:14px;color:#e1deeb;margin-top:2px}
-.rail{height:3px;border-radius:20px;background:#ffffff38;overflow:hidden}
-.fill{display:block;height:100%;width:100%;transform-origin:left;background:#f2f0ff;border-radius:inherit}
-.times{display:flex;justify-content:space-between;font-size:10px;line-height:1.25;letter-spacing:.03em;margin-top:5px;color:#f1ecfa;font-variant-numeric:tabular-nums}
-.run.moving{animation:scroll var(--time) ease-in-out infinite alternate}
-@keyframes scroll{0%,14%{transform:translateX(0)}86%,100%{transform:translateX(var(--travel))}}
-.player:not(.on) .moving,.player:not(.on) .sleeve{animation-play-state:paused}
-.player.glass{background:linear-gradient(115deg,rgb(var(--cover)/.74),rgb(21 21 37/.90) 76%),rgb(27 25 39/.52);backdrop-filter:blur(12px);box-shadow:inset 0 1px #ffffff28,0 6px 16px #0003}
-.player.minimal{max-width:442px;border-radius:50px;padding:8px 18px 10px 9px;gap:10px;background:#181921f2;overflow:hidden}
-.minimal .sleeve{width:39px;border-radius:50%}
-.minimal .credit{font-size:8px;letter-spacing:.09em}
-.minimal .lines{display:flex;align-items:baseline;gap:8px;margin:0;max-width:100%}
-.minimal .title{max-width:64%;font-size:15px}.minimal .artists{flex:1;font-size:12px;margin:0}
-.minimal .rail{position:absolute;bottom:0;left:6%;width:88%;height:2px}.minimal .times{font-size:9px;margin-top:2px}
-.player.vinil{padding:0;border:0;border-radius:0;gap:0;background:transparent}
-.vinil .sleeve{width:109px;border-radius:50%;z-index:1;border:2px solid #393640;background:repeating-radial-gradient(circle,#18181d 0 2px,#36353b 3px,#161519 4px);box-shadow:0 4px 10px #0006;animation:spin 14s linear infinite}
-.vinil .art{width:48%;height:48%;inset:26%;border-radius:50%}
-.vinil .sleeve:after{content:"";width:6px;height:6px;border-radius:50%;background:#111;position:absolute}
-.vinil .info{background:linear-gradient(100deg,#252429,#19191f);padding:14px 18px 14px 25px;border:1px solid #ffffff29;border-radius:0 14px 14px 0;margin-left:-12px}
-@keyframes spin{to{transform:rotate(360deg)}}
-.player.card{padding:12px;gap:16px;background:#f3efe9;color:#241e22;border-radius:18px;box-shadow:0 4px 16px #0004}
-.card .sleeve{width:min(38%,154px);border-radius:10px}
-.card .info{padding-right:6px}.card .title{font-size:25px;letter-spacing:-.045em}
-.card .credit,.card .artists,.card .times{color:#50494e}.card .rail{background:#d5ced0;height:4px}.card .fill{background:#51485a}.card .lines{margin:9px 0 15px}
-.player.limpo{padding:8px 4px;background:transparent;border:0;gap:15px}
-.limpo .sleeve{width:76px;box-shadow:0 4px 12px #0009}
-.limpo .info{text-shadow:0 1px 2px #000,1px 0 2px #000,-1px 0 2px #000,0 2px 6px #000,0 0 7px #000}
-.limpo .rail{background:#252229b8;box-shadow:0 1px 2px #000}
-@media(prefers-reduced-motion:reduce){.vinil .sleeve{animation:none}.player{transition-duration:.01s}.run.moving{animation-duration:calc(var(--time)*2)}}
+/* O navegador desenha cada elemento na resolução da fonte. */
+.obs #player {
+  width:min(87vw,226vh);
+  margin:min(2.6vw,6vh);
+}
+#player {container-type:inline-size}
+.player {
+  --cover:95 92 151;
+  --accent:#d1caff;
+  --sub:#ebebf5;
+  --track:#ffffff42;
+  width:100%; position:relative; isolation:isolate;
+  display:flex; align-items:center; gap:3.6cqw;
+  padding:3.3cqw; border-radius:5cqw;
+  color:#fff; font-family:"Segoe UI",system-ui,sans-serif;
+  font-kerning:normal; font-variant-numeric:tabular-nums;
+  visibility:hidden; opacity:0;
+  transition:opacity .23s ease,visibility 0s .23s;
+}
+.player.on {visibility:visible;opacity:1;transition-delay:0s}
+.sleeve {
+  flex:none; width:25cqw; aspect-ratio:1; position:relative;
+  overflow:hidden; display:grid; place-items:center; border-radius:2.6cqw;
+  background:linear-gradient(135deg,#645882,#231f37);
+  box-shadow:0 .5cqw 1.6cqw #0003;
+}
+.sleeve::before {content:"♫";font:700 7cqw/1 "Segoe UI Symbol",sans-serif;color:#edeaf6}
+.art {position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image-rendering:auto}
+.info {
+  flex:1; min-width:0; display:grid; align-items:center;
+  grid-template-columns:minmax(0,1fr) auto;
+  grid-template-areas:"credit time" "lines lines" "rail rail";
+  row-gap:1.5cqw;
+}
+.credit,.times {
+  font-size:3.6cqw;line-height:1.24;font-weight:650;
+  color:var(--sub);white-space:nowrap;
+}
+.credit {
+  grid-area:credit;justify-self:start;display:flex;align-items:center;
+  gap:1.3cqw;text-decoration:none;font-weight:700;
+}
+.credit::before {
+  content:"";display:block;width:3.4cqw;height:3.4cqw;
+  background:linear-gradient(var(--accent) 0 0) left 60%/22% 56%,
+    linear-gradient(var(--accent) 0 0) center/22% 100%,
+    linear-gradient(var(--accent) 0 0) right 60%/22% 72%;
+  background-repeat:no-repeat;
+}
+.credit[href]:hover {text-decoration:underline}
+.lines {grid-area:lines;min-width:0}
+.clip {overflow:hidden;min-width:0;line-height:1.24}
+.run {width:max-content;display:block;white-space:nowrap}
+.title {font-size:6.65cqw;font-weight:700;letter-spacing:-.016em}
+.artists {font-size:4.85cqw;font-weight:600;color:var(--sub);margin-top:.4cqw}
+.timeline {display:contents}
+.times {grid-area:time;display:flex;align-items:center;gap:1cqw;font-weight:600}
+.times::before {content:"/";order:1;opacity:.72}
+.times span:last-child {order:2}
+.rail {grid-area:rail;height:1.18cqw;min-height:3px;border-radius:2cqw;background:var(--track);overflow:hidden;margin-top:.6cqw}
+.fill {display:block;transform-origin:left;height:100%;width:100%;background:var(--accent);border-radius:inherit}
+.run.moving {animation:scroll var(--time) ease-in-out infinite alternate}
+@keyframes scroll {0%,16%{transform:translateX(0)}84%,100%{transform:translateX(var(--travel))}}
+.player:not(.on) .moving,.player:not(.on) .art {animation-play-state:paused}
+
+/* Vidro — reflexo junto à capa, contraste constante sob as letras. */
+.player.glass {
+  background:radial-gradient(ellipse 70% 175% at 0 5%,rgb(var(--cover)/.85),transparent 84%),
+    linear-gradient(125deg,#2b2d40f5,#10121bf5 84%);
+  box-shadow:inset 0 0 0 .28cqw #ffffff30,inset 0 .32cqw #ffffff24,0 .65cqw 1.7cqw #0003;
+}
+.glass .fill {background:linear-gradient(90deg,#aea3ff,#ecedff)}
+
+/* Pílula — duas linhas completas e progresso dentro do contorno. */
+.player.minimal {
+  --accent:#75f1bd;--sub:#e2edf0;--track:#485358;
+  padding:2.35cqw 7cqw 2.35cqw 2.35cqw;gap:3.2cqw;border-radius:25cqw;
+  background:linear-gradient(112deg,#19332f 0%,#101d21 40%,#11161d 100%);
+  box-shadow:inset 0 0 0 .32cqw #d6fff32e,0 .45cqw 1.2cqw #0003;
+}
+.minimal .sleeve {width:22.4cqw;border-radius:50%;box-shadow:0 0 0 .48cqw #c2fce240}
+.minimal .info {row-gap:.7cqw}
+.minimal .title {font-size:6.25cqw}
+.minimal .artists {font-size:4.7cqw;margin:0}
+.minimal .rail {margin-top:.75cqw;margin-right:1.5cqw}
+.minimal .credit {color:var(--accent)}
+
+/* Vinil — luz fixa sobre o disco e selo giratório independente. */
+.player.vinil {--accent:#ffcb88;--sub:#f3e9e2;padding:.9cqw;gap:0}
+.vinil .sleeve {
+  width:31cqw;z-index:1;border-radius:50%;
+  background:conic-gradient(from 30deg,#11111600 5%,#fff3 17%,#11111600 27% 55%,#ffdda22b 67%,#11111600 77%),
+    repeating-radial-gradient(circle,#101015 0 .72cqw,#2a292f .96cqw,#16161a 1.4cqw);
+  box-shadow:0 0 0 .35cqw #676369,0 1cqw 1.4cqw #0005,inset 0 0 0 .8cqw #141318;
+}
+.vinil .sleeve::after {content:"";width:1.8cqw;height:1.8cqw;border-radius:50%;background:#15141b;position:absolute;box-shadow:0 0 0 .29cqw #fff9}
+.vinil .art {width:55%;height:55%;inset:22.5%;border-radius:50%;animation:spin 20s linear infinite}
+@keyframes spin {to{transform:rotate(1turn)}}
+.vinil .info {
+  margin-left:-15cqw;padding:3cqw 4cqw 3cqw 18.5cqw;
+  border-radius:3.2cqw;background:linear-gradient(110deg,#443331,#201e21 68%);
+  box-shadow:inset 0 0 0 .3cqw #ffddba40;
+}
+.vinil .credit {color:var(--accent)}
+
+/* Capa grande — papel claro e tinta escura. */
+.player.card {
+  --accent:#603f84;--sub:#40394a;--track:#cec6d5;
+  padding:2.3cqw 3.8cqw 2.3cqw 2.3cqw;gap:3.5cqw;
+  border-radius:3.5cqw;background:linear-gradient(105deg,#fffdf6,#f3eff4);color:#20192a;
+  box-shadow:0 .6cqw 1.8cqw #0003;
+}
+.card .sleeve {width:32cqw;border-radius:1.9cqw;box-shadow:0 .45cqw 1cqw #231b3130}
+.card .credit {color:var(--accent)}
+.card .info {row-gap:2.4cqw}
+.card .title {font-size:6.35cqw}
+
+/* Flutuante — apenas os elementos visíveis projetam sombra. */
+.player.limpo {--accent:#92f7d0;--sub:#fff;--track:#111725bf;padding:1cqw;background:transparent;gap:3.8cqw}
+.limpo .sleeve {width:25cqw;box-shadow:0 .45cqw 1.4cqw #0007,inset 0 0 0 .3cqw #fff4}
+.limpo .info {text-shadow:0 .22cqw .49cqw #000,0 0 .96cqw #000c;paint-order:stroke fill;-webkit-text-stroke:.32cqw #000b}
+.limpo .rail {box-shadow:0 0 0 .29cqw #fff6,0 .28cqw .64cqw #000a}
+.limpo .credit::before {filter:drop-shadow(0 .25cqw .25cqw #000)}
+.limpo .clip {padding-inline:.7cqw;margin-inline:-.7cqw}
+@container (max-width:360px) {
+  .title,.minimal .title,.card .title {font-size:7cqw}
+  .artists,.minimal .artists {font-size:5.35cqw}
+  .credit,.times {font-size:4.05cqw}
+  .rail {height:1.35cqw}
+  .card .sleeve {width:29cqw}
+  .card .info {row-gap:1.6cqw}
+  .limpo .info {-webkit-text-stroke:1px #000b}
+}
+@media(prefers-reduced-motion:reduce){
+  .vinil .art {animation:none}
+  .player {transition:none}
+  .run.moving {animation-duration:calc(var(--time)*2)}
+}
+
 /* Painel privado. A pele do painel nunca colore a página transparente do OBS. */
 .console{min-height:100vh;background:#111116;color:#f5f3fa}
 .console header{min-height:70px;margin:auto;max-width:1320px;padding:0 6%;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #313039}
@@ -88,31 +184,6 @@ button{cursor:pointer;font-weight:600}button:hover{filter:brightness(1.16)}butto
 .controls>small{font-size:10px;color:#bdb4c9;text-align:center}.connection{margin-top:18px;padding:22px;flex-wrap:wrap}.connection p,.login-box p{font-size:14px;line-height:1.5;color:#c6bfce;margin:6px 0 0}.actions{flex-wrap:wrap;justify-content:flex-start}#notice{font-size:14px;color:#d8c4fa;margin:14px 2px}
 .signin{display:grid;place-items:center;padding:22px}.login-box{width:min(100%,410px);padding:32px}.login-box h1{font-size:39px;margin:35px 0 12px}.login-box form{display:grid;gap:8px;margin-top:25px}.login-box input{margin-bottom:7px}
 @media(max-width:780px){.workspace{grid-template-columns:1fr}.studio{margin:30px auto}.heading{align-items:flex-start;flex-direction:column}.connection{align-items:flex-start}.stage{min-height:220px}}
-@media(max-width:340px){.player{gap:8px}.sleeve{width:52px}.title{font-size:17px}.vinil .sleeve{width:65px}.card .title{font-size:19px}}
-
-/* A largura da fonte define a densidade de renderização no OBS. */
-@media(min-width:1000px) and (min-height:440px){.obs #player{zoom:2}}
-@media(min-width:1500px) and (min-height:660px){.obs #player{zoom:3}}
-@media(min-width:2000px) and (min-height:880px){.obs #player{zoom:4}}
-.player{font-family:"Segoe UI",system-ui,sans-serif;text-rendering:optimizeLegibility;font-kerning:normal}
-.player .credit,.player .times{font-family:inherit;font-size:12px;font-variant-numeric:tabular-nums;line-height:1.35}
-.player .times{font-weight:600;letter-spacing:.015em}
-.player .credit{font-weight:700;letter-spacing:.11em}
-.player:not(.minimal) .title{font-size:25px;font-weight:700;letter-spacing:-.018em;line-height:1.28}
-.player:not(.minimal) .artists{font-size:17px;line-height:1.35;font-weight:500;margin-top:1px}
-.player .clip{padding-block:1px}
-.player .rail{height:4px}
-.player.minimal .times,.player.minimal .credit{font-size:10px}
-.player.limpo{padding:6px 4px;gap:18px;background:none;backdrop-filter:none;box-shadow:none}
-.limpo .sleeve{width:100px;border-radius:12px;box-shadow:0 3px 10px #0006}
-.limpo .info{text-shadow:0 1px 3px #000,0 1px 7px #000b}
-.limpo .credit{color:#eefff8;letter-spacing:.14em}
-.limpo .artists,.limpo .times{color:#fff}
-.limpo .lines{margin:2px 0 10px}
-.limpo .rail{background:#171b25a8;box-shadow:0 1px 3px #0006,inset 0 0 0 1px #fff3}
-.limpo .fill{background:#9ff5d2}
-.limpo .times{margin-top:4px}
-@media(max-width:420px){.player.limpo{gap:12px}.limpo .sleeve{width:68px}.player:not(.minimal) .title{font-size:21px}.player:not(.minimal) .artists{font-size:15px}}
 /* Rótulos do estúdio */
 .console .heading small,.console .monitor-foot,.console .controls>small,.console .brand span,.console .kicker{font-family:inherit;font-size:14px;color:#e1dbea}
 .console .choice,.console .quiet,.console .controls>label,.console legend,.console .login-box label{font-size:15px;line-height:1.35}
@@ -124,4 +195,4 @@ button{cursor:pointer;font-weight:600}button:hover{filter:brightness(1.16)}butto
 .console .monitor-foot,.console .section-head{flex-wrap:wrap}
 @media(max-width:960px){.workspace{grid-template-columns:minmax(0,1fr)}.console .heading{flex-wrap:wrap}}
 @media(max-width:420px){.console .controls{padding:16px}.console .choice{font-size:14px;gap:6px}.console .brand span{display:none}.console .swatch{width:16px}.console .controls>small{font-size:13px}.console .actions button{max-width:100%}}
-.console .controls>small::after{display:block;content:"Para ampliar com nitidez, use 1560 × 720 px no OBS e reduza na cena.";font-size:14px;line-height:1.5;color:#baf5de;margin-top:6px}
+.console .controls>small::after{display:block;content:"Para uma fonte pequena, use 640 × 288 px. Para reduzir na cena, use a filtragem de escala por Área no OBS.";font-size:14px;line-height:1.5;color:#baf5de;margin-top:6px}
