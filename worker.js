@@ -74,7 +74,8 @@ async function bounded(req,url) {
   }finally{clearTimeout(timer);}
   const headers=new Headers(req.headers);
   headers.delete('Content-Length');
-  return new Request(url.href,{method:'POST',headers,body:n?bytes.slice(0,n):null});
+  // Deixe o navegador receber o cookie de sessão antes de seguir o redirecionamento.
+  return new Request(url.href,{method:'POST',headers,body:n?bytes.slice(0,n):null,redirect:'manual'});
 }
 const json = value => Response.json(value);
 const reply = (message, status = 400) => new Response(message, {status});
