@@ -190,13 +190,22 @@ function securityPanel(info) {
 }
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});
 const rankView=rankPlayer($('rankStage'));
+const rankDemoLabel=document.createElement('label');
+rankDemoLabel.id='rankDemoLabel';
+rankDemoLabel.textContent='Simular elo';
+const rankDemo=document.createElement('select');rankDemo.id='rankDemo';
+for(const [tier,label] of Object.entries({IRON:'Ferro',BRONZE:'Bronze',SILVER:'Prata',GOLD:'Ouro',PLATINUM:'Platina',EMERALD:'Esmeralda',DIAMOND:'Diamante',MASTER:'Mestre',GRANDMASTER:'Grão-Mestre',CHALLENGER:'Desafiante',UNRANKED:'Sem elo'}))rankDemo.add(new Option(label,tier));
+rankDemo.value='DIAMOND';
+rankDemo.onchange=()=>{if($('rankMode').value==='demo')rankStart()};
+rankDemoLabel.append(rankDemo);$('rankSignal').after(rankDemoLabel);
 let endRank=null,activeTab='music';
 function rankStart(){
   endRank?.();endRank=null;
   if(activeTab!=='league')return;
   const info=config?.league;
+  rankDemoLabel.hidden=$('rankMode').value!=='demo';
   if($('rankMode').value==='demo'){
-    rankView.draw({name:$('riotName').value.trim()||'HyaK#BR1',tier:'DIAMOND',division:'II',points:74,wins:64,losses:42,queue:$('queue').value});
+    rankView.draw({name:$('riotName').value.trim()||'HyaK#BR1',tier:rankDemo.value,...(rankDemo.value==='UNRANKED'?{}:{division:'II',points:({MASTER:283,GRANDMASTER:716,CHALLENGER:1284})[rankDemo.value]??74,wins:64,losses:42}),queue:$('queue').value});
     $('rankSignal').textContent='Simulação · Dados fictícios';
   }else if(!info?.key||!info.enabled){
     rankView.draw(null);
