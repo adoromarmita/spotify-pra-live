@@ -1,4 +1,4 @@
-import {themes,player,poll} from './player.js';
+import {themes,player,poll,rankPlayer,rankPoll} from './player.js';
 const $=id=>document.getElementById(id);
 const view=player($('player'));
 let config=null, theme='glass', stop=null, paused=false, demoStart=performance.now(), demoPosition=63000;
@@ -14,6 +14,7 @@ async function call(route,method='GET',payload) {
 function demoElapsed(){return (demoPosition+performance.now()-demoStart)%simulated.duration;}
 function start() {
   stop?.(); stop=null;
+  if(activeTab!=='music')return;
   const live=$('mode').value==='live';
   $('pause').hidden=live;
   if (live) stop=poll(view,'/api/preview',{},s=>{$('signal').textContent=s;});
@@ -21,7 +22,7 @@ function start() {
     function render() {view.draw(paused?null:{...simulated,position:demoElapsed()});}
     $('signal').textContent=paused?'Pausa simulada · widget oculto':'Faixa de demonstração';
     $('pause').textContent=paused?'Retomar simulação':'Simular pausa';
-    render();const id=setInterval(render,3000);stop=()=>clearInterval(id);
+    render();const id=setInterval(render,3000);stop=()=>{clearInterval(id);view.draw(null)};
   }
 }
 for (const [name,label] of Object.entries(themes)) {
@@ -30,7 +31,7 @@ for (const [name,label] of Object.entries(themes)) {
   const display=document.createElement('span');display.textContent=label;
   const sample=document.createElement('i');sample.className='swatch '+name;sample.setAttribute('aria-hidden','true');
   row.append(radio,sample,display);$('themes').append(row);
-  radio.onchange=()=>{theme=name;view.theme(name);$('manual').hidden=true;};
+  radio.onchange=()=>{theme=name;view.theme(name);$('manual').hidden=true;note('');};
 }
 $('mode').onchange=start;
 $('pause').onclick=()=>{if (!paused) demoPosition=demoElapsed();else demoStart=performance.now();paused=!paused;start();};
@@ -53,7 +54,7 @@ function friendsPanel(rows) {
       <div class="actions"><button class="quiet" id="refreshFriends">Atualizar lista</button><span id="friendsNote" role="status"></span></div>
       <input hidden readonly id="inviteText" size="36" aria-label="Convite para copiar manualmente">
       <div id="friendRows"></div>`;
-    document.querySelector('.studio').append(section);
+    $('manage').prepend(section);
     const update=async (data,success)=>{
       $('friendsNote').textContent='Atualizando…';
       $('inviteText').hidden=true;
@@ -136,7 +137,7 @@ function securityPanel(info) {
     <details><summary>Atividade recente</summary><ol id="securityEvents"></ol></details>
     <span role="status" id="securityNote"></span>`;
   if($('security'))$('security').replaceWith(section);
-  else document.querySelector('.studio').append(section);
+  else $('manage').append(section);
   const active=info.enabled;
   $('securityStatus').textContent='Verificação em duas etapas '+(active?'ativada':'desativada');
   $('configureMfa').textContent=active?'Desativar verificação':'Configurar autenticador';
@@ -188,13 +189,109 @@ function securityPanel(info) {
   window.onpagehide=()=>{clearTimeout(timer);wipe();};
 }
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});
+const rankView=rankPlayer($('rankStage'));
+let endRank=null,activeTab='music';
+function rankStart(){
+  endRank?.();endRank=null;
+  if(activeTab!=='league')return;
+  const info=config?.league;
+  if($('rankMode').value==='demo'){
+    rankView.draw({name:$('riotName').value.trim()||'HyaK#BR1',tier:'DIAMOND',division:'II',points:74,wins:64,losses:42,queue:$('queue').value});
+    $('rankSignal').textContent='Simulação · Dados fictícios';
+  }else if(!info?.key||!info.enabled){
+    rankView.draw(null);
+    $('rankSignal').textContent=info?.enabled?'Salve a conta antes de consultar.':'Falta cadastrar RIOT_API_KEY na Cloudflare.';
+  }else endRank=rankPoll(rankView,info.key,t=>$('rankSignal').textContent=t);
+}
+function rankSetup(info){
+  if(!info)return;
+  if(info.name){
+    $('riotName').value=info.name;$('platform').value=info.platform;$('queue').value=info.queue;
+  }
+  $('rankCopy').disabled=!info.key||!info.enabled;
+  $('rankRotate').disabled=!info.key;
+  $('rankManual').hidden=true;$('rankManual').value='';
+  $('riotStatus').textContent=info.enabled?'Chave cadastrada. Confira o resultado em Riot ao vivo.':'Somente simulação disponível. Falta a chave da Riot.';
+  rankStart();
+}
+$('rankMode').onchange=rankStart;
+$('queue').onchange=$('riotName').oninput=$('platform').onchange=()=>{
+  $('rankCopy').disabled=true;$('rankManual').hidden=true;
+  if($('rankMode').value==='demo')rankStart();
+  else{endRank?.();endRank=null;rankView.draw(null);$('rankSignal').textContent='Salve as alterações para consultar.'}
+};
+$('rankSkin').onchange=()=>{rankView.theme($('rankSkin').value);$('rankManual').hidden=true;$('rankManual').value=''};
+async function changeRank(op){
+ if(!config)return;
+ const btn=$('rankSave');btn.disabled=true;$('rankRotate').disabled=true;
+ try{
+  const data=await call('/api/league','POST',{op,name:$('riotName').value,platform:$('platform').value,queue:$('queue').value});
+  config.league=data;
+  if(data.enabled)$('rankMode').value='live';
+  rankSetup(data);note(op==='rotate'?'Chave do elo alterada. Atualize a URL no OBS.':'Conta salva. '+(data.enabled?'Confira a prévia ao vivo.':'Ative a chave da Riot para consultar a conta.'));
+ }catch(e){note(e.message)}finally{btn.disabled=false;$('rankRotate').disabled=!config.league?.key}
+}
+$('rankForm').onsubmit=e=>{e.preventDefault();changeRank('save')};
+$('rankRotate').onclick=()=>{if(confirm('Substituir o link do elo? A fonte antiga vai parar de funcionar.'))changeRank('rotate')};
+$('rankCopy').onclick=async()=>{
+ const url=new URL('/',location.origin);url.search=new URLSearchParams({obs:'true',tipo:'elo',tema:$('rankSkin').value});url.hash='k='+config.league.key;
+ try{await navigator.clipboard.writeText(url.href);note('URL do elo copiada. Cole na fonte Navegador do OBS.')}
+ catch{const i=$('rankManual');i.hidden=false;i.value=url.href;i.select();note('Pressione Ctrl+C para copiar a URL selecionada.')}
+};
+for(const btn of document.querySelectorAll('[data-tab]'))btn.onclick=()=>{
+ activeTab=btn.dataset.tab;hideLog();
+ for(const b of document.querySelectorAll('[data-tab]')){
+   const active=b===btn;b.setAttribute('aria-pressed',String(active));$(b.dataset.tab).hidden=!active;
+ }
+ if(activeTab!=='manage'&&$('mfaBox')&&!$('mfaBox').hidden)$('cancelSetup').click();
+ for(const k of ['manual','inviteText','rankManual'])if($(k)){$(k).hidden=true;$(k).value=''}
+ $('pageTitle').firstChild.nodeValue=({music:'Música na live',league:'Elo na live',manage:'Meu estúdio'})[activeTab];
+ $('account').hidden=activeTab!=='music';
+ note('');stop?.();stop=null;if(activeTab==='music')start();rankStart();
+};
+
+
+const historyBox=document.createElement('section');historyBox.className='connection history';
+historyBox.innerHTML='<div><h2>Histórico de conexões</h2><p>Privado · últimos 7 dias. Sem IP nem localização. O navegador e o sistema são estimativas. Consultas da fonte, prévias e arquivos iguais são agrupados em intervalos de 15 minutos.</p></div><button id="showLog">Ver acessos</button><div id="logPrivate" hidden><div class="actions"><button id="logBack">Anterior</button><button id="logNext">Próxima</button><button id="logRefresh">Atualizar</button><span id="logNote" role="status"></span></div><div id="accessRows"></div></div>';
+$('manage').append(historyBox);
+let logPage=0,logSerial=0;
+function hideLog(){
+ logSerial++;$('accessRows').replaceChildren();$('logPrivate').hidden=true;$('showLog').textContent='Ver acessos';
+}
+async function fetchLog(page){
+ const serial=++logSerial;
+ $('logPrivate').hidden=false;$('showLog').textContent='Ocultar acessos';$('logNote').textContent='Carregando…';
+ $('logNext').disabled=$('logBack').disabled=true;
+ $('accessRows').replaceChildren();
+ try{
+   const result=await call('/api/access?page='+page);
+   if(logSerial!==serial)return;
+   logPage=page;$('logNote').textContent=result.entries.length?'Página '+(page+1):'Nenhuma conexão registrada nesta página.';
+   $('logNext').disabled=!result.more;$('logBack').disabled=!page;
+   for(const item of result.entries){
+     const line=document.createElement('div');line.className='logLine';
+     const stamp=v=>new Date(v).toLocaleString('pt-BR');
+     for(const text of [stamp(item.first)+(item.hits>1?' até '+stamp(item.last):''),item.browser+' · '+item.os,item.kind+' · '+(item.method==='-'?'':item.method+' ')+item.status+' · '+item.hits+'×']){
+       const el=document.createElement('span');el.textContent=text;line.append(el);
+     }
+     $('accessRows').append(line);
+   }
+ }catch(e){if(logSerial===serial)$('logNote').textContent=e.message}
+}
+$('showLog').onclick=()=>$('logPrivate').hidden?fetchLog(0):hideLog();
+$('logRefresh').onclick=()=>fetchLog(0);$('logNext').onclick=()=>fetchLog(logPage+1);$('logBack').onclick=()=>fetchLog(Math.max(0,logPage-1));
+window.addEventListener('pagehide',hideLog);document.addEventListener('visibilitychange',()=>{if(document.hidden)hideLog()});
+
+
 async function setup() {
   config=await call('/api/admin');$('copy').disabled=false;
   $('pages').disabled=!config.pages;
-  $('account').textContent=config.connected?'● Spotify conectado':'○ Spotify desconectado';
+  $('account').classList.toggle('ok',config.connected);
+  $('account').textContent=config.connected?'Spotify conectado':'Spotify desconectado';
   $('details').textContent=config.connected?'Perfil autorizado · '+config.user:config.configured?'Entre com o perfil autorizado para exibir a música real.':'Adicione CLIENT_ID e ALLOWED_USERS nos ajustes do Worker.';
   $('connect').disabled=!config.configured;$('disconnect').hidden=!config.connected;
   $('connect').textContent=config.connected?'Reconectar':'Conectar Spotify';
+  rankSetup(config.league);
   friendsPanel(config.friends);
   securityPanel(config.security);
   $('manual').hidden=true;
