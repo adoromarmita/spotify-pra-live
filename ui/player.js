@@ -24,8 +24,13 @@ function dominant(img) {
   const best=[...bins.values()].sort((a,b)=>b[0]-a[0])[0];
   return best ? best.slice(1).map(v=>Math.round(v/best[0])).join(' ') : '116 99 214';
 }
+// Duas amostras por eixo em fontes pequenas. A caixa externa mede o tamanho final.
+function surface(root){
+  root.classList.add('widgetFrame');
+  return make('div','widgetSurface',root);
+}
 export function player(root) {
-  const box=make('article','player glass',root);
+  const box=make('article','player glass',surface(root));
   box.setAttribute('aria-label','Música atual'); box.setAttribute('aria-hidden','true');
   const sleeve=make('div','sleeve',box);
   const image=make('img','art',sleeve); image.alt=''; image.crossOrigin='anonymous';
@@ -48,10 +53,10 @@ export function player(root) {
   let disposed=false;
   function measure(){
     if(disposed)return;
-    const width=box.getBoundingClientRect().width;
+    const width=box.offsetWidth;
     if(!width)return;
     for(const el of [title,artists]){
-      const overflow=Math.ceil(el.getBoundingClientRect().width-el.parentElement.getBoundingClientRect().width);
+      const overflow=Math.ceil(el.offsetWidth-el.parentElement.clientWidth);
       const distance=overflow>1?overflow+2:0;
       const id=distance+'|'+el.textContent+'|'+Math.round(width)+'|'+reduced.matches;
       const old=animations.get(el);
@@ -74,13 +79,17 @@ export function player(root) {
   document.fonts?.ready.then(measure);
   const observer=new ResizeObserver(measure);
   observer.observe(lines); observer.observe(title); observer.observe(artists); observer.observe(title.parentElement); observer.observe(artists.parentElement);
-  function elapsed() {return Math.min(track.duration,track.position+performance.now()-anchor);}
+  function elapsed() {return Math.min(track.duration,Math.max(0,track.position+performance.now()-anchor));}
   function showTime() {if (track) now.textContent=clock(elapsed());}
   function progress() {
-    graphic?.cancel();
-    const pos=elapsed(), pct=pos/track.duration, start='scaleX('+pct+')';
+    graphic?.cancel();graphic=null;
+    const pos=elapsed(),pct=track.duration>0?pos/track.duration:0,start='scaleX('+pct+')';
+    fill.classList.toggle('complete',pos>=track.duration);
+    if(pos>=track.duration){fill.style.transform=start;return;}
     fill.style.transform=start;
     graphic=fill.animate([{transform:start},{transform:'scaleX(1)'}],{duration:Math.max(1,track.duration-pos),easing:'linear',fill:'forwards'});
+    const active=graphic;
+    active.onfinish=()=>{if(active===graphic)fill.classList.add('complete')};
   }
   image.onload=()=>{image.hidden=false;try {box.style.setProperty('--cover',dominant(image));} catch {}};
   image.onerror=()=>{
@@ -95,13 +104,13 @@ export function player(root) {
   }
   function draw(item) {
     box.classList.toggle('on',!!item);box.setAttribute('aria-hidden',String(!item));
-    if (!item) {for(const o of animations.values())o.animation?.pause();track=null;clearInterval(tick);tick=0;graphic?.cancel();return;}
+    if (!item) {for(const o of animations.values())o.animation?.pause();track=null;clearInterval(tick);tick=0;graphic?.cancel();graphic=null;fill.style.transform='scaleX(0)';return;}
     const changed=!track || track.title!==item.title || track.artists!==item.artists || track.duration!==item.duration || track.link!==item.link;
     const drift=track?Math.abs(elapsed()-item.position):Infinity;
     track=item; anchor=performance.now();
     if (changed) {
       for(const o of animations.values())o.animation?.cancel();animations.clear();
-      if(!reduced.matches) lines.animate([{opacity:0,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:320,easing:'ease-out'});
+      if(!reduced.matches) lines.animate([{opacity:0},{opacity:1}],{duration:320,easing:'ease-out'});
       title.textContent=item.title; artists.textContent=item.artists;
       credit.textContent=item.demo?'Demonstração':'Spotify';
       if (/^https:\/\/open\.spotify\.com\/track\/[A-Za-z0-9]{22}$/.test(item.link)) credit.href=item.link;
@@ -113,7 +122,7 @@ export function player(root) {
       box.style.removeProperty('--cover');image.crossOrigin='anonymous';
       if (item.image) image.src=item.image;
     }
-    if (changed || drift>350 || !graphic) progress();
+    if (changed || drift>350 || !graphic || item.position>=item.duration || graphic.playState==='finished') progress();
     showTime();
     if (!tick) tick=setInterval(showTime,1000);
   }
@@ -198,7 +207,7 @@ export function poll(view,url,headers,onStatus=()=>{}){
  return schedule(view,url,headers,onStatus,false);
 }
 
-// Tipos, paletas e insígnias autorais. O SVG só usa valores desta tabela interna.
+// Emblemas do League of Legends (Riot Games), via CommunityDragon. Somente arquivos locais.
 const tiers={
  IRON:['Ferro','#e7b99e','#955c46','#40282e',1],
  BRONZE:['Bronze','#ffbf86','#dc7433','#622225',2],
@@ -212,67 +221,13 @@ const tiers={
  CHALLENGER:['Desafiante','#ffe8aa','#ffb748','#8d4523',10],
  UNRANKED:['Sem elo','#e0e2ef','#8e97ae','#3b4159',0]
 };
-// Heráldica original. Todas as cores e todos os caminhos vêm de constantes locais.
-let badgeSerial=0;
-function insignia([,light,base,dark,n]){
- const id='crest'+(++badgeSerial),ref=k=>'url(#'+id+k+')';
- const sun=n>=8||n===4,top=sun?'#fff1b9':light,bronze=sun?'#c57b2f':base,shade=sun?'#623423':dark;
- const jewel=n===10?['#edffff','#45eaff','#2861ce','#071446']:['#fff',light,base,dark];
- const grad=(k,c,x=.22)=>'<linearGradient id="'+id+k+'" x2="'+x+'" y2="1">'+c.map((v,i)=>'<stop offset="'+i/(c.length-1)+'" stop-color="'+v+'"/>').join('')+'</linearGradient>';
- const path=(d,f,extra='')=>'<path d="'+d+'" fill="'+(f[0]==='#'?f:ref(f))+'" '+extra+'/>';
- const rim='stroke="'+shade+'" stroke-width="1.4" stroke-linejoin="round"';
- const feather=(x,y,b,h)=>`<g transform="translate(${x} ${y}) scale(${b} ${h})">
- ${path('M0 0Q21 19 64 22L78 48Q14 46 0 0Z','steel',rim)}
- ${path('M0 0Q33 23 65 22L69 31Q24 26 0 0Z','edge')}
- ${path('M7 10Q25 33 67 32L72 42Q29 39 7 10Z','azure')}
- ${path('M0 0Q14 16 49 24Q19 21 0 0Z','#fff')}
- </g>`;
- const wing=n===0?'':[
- n>=8?path('M83 75Q37 67 20 6Q54 37 85 37L73 43 57 39Q79 53 91 50Z','edge',rim):'',
- n>=5?path('M92 72 47 19Q79 37 89 31L80 48 100 63Z','steel',rim)+path('M47 19 83 41 80 48Z','edge'):'',
- n>=3?feather(n>=7?4:12,n>=7?29:40,1.12,n>=7?1.17:.88):'',
- feather(n>=3?14:26,n>=3?58:52,.84,.8),
- n>=2?feather(28,82,.72,.65):'',
- path('M92 109Q59 121 34 96Q50 130 96 125L110 144Z','steel',rim),
- path('M34 96Q53 117 84 112L91 118Q56 121 34 96Z','edge'),
- n>=6?path('M41 118Q61 134 84 128L94 139 65 136 71 132Z','edge'):'',
- n>=9?path('M7 63 14 77 11 83 4 74ZM30 11 35 23 31 27 27 18Z','stone'):''
- ].join('');
- const half=path('M110 30 154 56 142 95 110 141 78 95 66 56Z','steel',rim)+
- path('M110 30 154 56 134 63 110 43 86 63 66 56Z','edge')+
- path('M66 56 90 76 110 136 78 95Z','edge')+path('M154 56 130 76 110 136 142 95Z','edge')+
- path('M74 65 92 80 100 106Z M146 65 128 80 120 106Z','azure');
- const cuts=[
- 'M110 54 137 77 110 109 83 77Z','M90 57H130L135 83 110 109 85 83Z',
- 'M110 53 134 67 130 91 110 110 90 91 86 67Z','M110 48 136 75 110 111 84 75Z',
- 'M110 48 138 73 110 113 82 73Z','M110 45 136 67 128 92 110 113 92 92 84 67Z',
- 'M97 52H123L135 64V88L110 113 85 88V64Z','M92 54H128L141 71 110 114 79 71Z',
- 'M110 43 137 73 125 98 110 114 95 98 83 73Z','M110 47 140 67 110 115 80 67Z','M110 40 137 72 110 115 83 72Z'];
- const crown=n<3?'':n>=8?path('M70 14 98 30 110 4 122 30 150 14 136 45 110 32 84 45Z','edge',rim)+path('M110 12 118 28 110 35 102 28Z','stone'):path('M79 43 110 14 141 43 110 29Z','edge',rim)+path('M110 20 118 29 110 35 102 29Z','stone');
- return `<svg viewBox="0 0 220 154" aria-hidden="true" fill="none">
- <defs>${grad('edge',['#fff',top,bronze,shade,top,'#fff',bronze,shade],.13)}
- ${grad('steel',[top,shade,'#101932','#06091a',shade,bronze,'#162033'],.48)}
- ${grad('azure',[light,base,dark,'#090d22',base])}${grad('stone',jewel,.4)}
- <clipPath id="${id}cut"><path d="${cuts[n]}"/></clipPath></defs>
- <g class="halo" stroke="${light}" opacity=".52"><circle cx="110" cy="77" r="64" stroke-dasharray="45 22.02"/><circle cx="110" cy="77" r="69" stroke-dasharray="1 11.75" stroke-width="2"/></g>
- ${wing}<g transform="translate(220 0) scale(-1 1)">${wing}</g>${half}${crown}
- ${path(cuts[n],'stone','stroke="'+jewel[1]+'" stroke-width="2"')}
- <g clip-path="${ref('cut')}">
- ${path('M78 71 96 72 110 115Z M110 43 96 72 78 71Z',jewel[2])}
- ${path('M110 43 124 72 142 71Z M110 115 124 72 142 71Z',jewel[3])}
- ${path('M110 43 96 72 124 72Z M110 115 96 72 105 86Z','#ffffff','opacity=".47"')}
- ${path('M110 115 124 72 105 86Z',jewel[3],'opacity=".57"')}
- ${path('M76 71 97 70 110 46 100 71 140 71 100 73 110 112 96 73Z','#fff','opacity=".68"')}
- <path class="shine" d="M32 35H51L11 120H-8Z" fill="#fff" opacity=".72"/></g>
- ${n===0?path('M97 76H123V82H97Z','#fff'):path('M110 119 118 130 110 145 102 130Z','edge')}
- <path class="spark" d="M133 46 135 59 149 61 135 63 133 76 131 63 117 61 131 59Z" fill="white"/>
- </svg>`;
-}
-
 export function rankPlayer(root){
- const box=make('article','rank eclipse',root);
+ const box=make('article','rank eclipse',surface(root));
  box.hidden=true;
  const badge=make('div','rBadge',box),info=make('div','rContent',box);
+ const crest=make('img','rCrest',badge);
+ crest.alt='';crest.hidden=true;crest.decoding='async';
+ crest.onerror=()=>{crest.hidden=true;badge.dataset.empty='true'};
  const head=make('div','rHead',info),user=make('div','rUser',head),tag=make('span','rTag',head),queue=make('span','rQueue',head);
  const main=make('div','rHeadline',info),tier=make('strong','rTier',main),div=make('span','rDivision',main);
  const points=make('span','rPoints',main),num=make('b','',points),unit=make('span','',points);
@@ -287,14 +242,18 @@ export function rankPlayer(root){
    const sig=JSON.stringify([rank.name,rank.tier,rank.division,rank.points,rank.wins,rank.losses,rank.queue]);
    if(sig===last)return;
    last=sig;
-   const palette=tiers[rank.tier]||tiers.UNRANKED;
+   const level=Object.hasOwn(tiers,rank.tier)?rank.tier:'UNRANKED';
+   const palette=tiers[level];
    if(palette!==current){
      current=palette;
-     badge.innerHTML=insignia(palette);
+     crest.hidden=level==='UNRANKED';
+     badge.dataset.empty=String(crest.hidden);
+     if(crest.hidden)crest.removeAttribute('src');
+     else crest.src='/elos-v9.svg#'+level.toLowerCase();
      box.style.setProperty('--gem',palette[1]);box.style.setProperty('--flare',palette[2]);
      tier.textContent=palette[0];box.dataset.high=String(palette[4]>=8);
    }
-   box.dataset.level=rank.tier;
+   box.dataset.level=level;
    const [nick,code]=rank.name.split('#');
    user.textContent=nick;tag.textContent=code?'#'+code:'';
    queue.textContent=rank.queue==='RANKED_FLEX_SR'?'Flex':'Solo/Duo';
