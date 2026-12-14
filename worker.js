@@ -95,10 +95,10 @@ function pagesURL(env) {
   } catch {}
   return '';
 }
-function secure(response, ancestors) {
+function secure(response, ancestors, policy='private, no-store') {
   const out = new Response(response.body, response);
   const headers = out.headers;
-  headers.set('Cache-Control','private, no-store');
+  headers.set('Cache-Control',policy);
   headers.set('X-Content-Type-Options','nosniff');
   headers.set('Strict-Transport-Security','max-age=31536000');
   headers.set('X-Permitted-Cross-Domain-Policies','none');
@@ -146,12 +146,17 @@ export default {
         const page=response.headers.get('X-Studio-View');
         if(page==='/login'||page==='/admin'||page==='/admin.js') response=await asset(env,req,page);
       }
+      // Só recursos públicos sem dados pessoais podem ser reutilizados pelo navegador.
+      const publicFile=req.method==='GET' && response.status===200 &&
+        ['/player.js','/studio.css','/demo.svg','/hyak.webp'].includes(url.pathname);
+      if(publicFile)return secure(response,ancestors,'public, max-age=300, must-revalidate');
       if(!forwarded&&ctx?.waitUntil&&env.ADMIN_KEY){
         const event=response.status>=400?'Bloqueado':obs?'Fonte':'Arquivo';
         const extra=new Request(new URL('/internal/visit',url),{headers:{'X-Studio-Event':event+':'+response.status,'User-Agent':(req.headers.get('User-Agent')||'').slice(0,380)},redirect:'manual'});
         ctx.waitUntil(env.STUDIO.get(env.STUDIO.idFromName('principal')).fetch(extra).then(()=>{}).catch(()=>{}));
       }
-      return secure(response, ancestors);
+      return secure(response, ancestors, obs && response.status===200 ?
+        'private, max-age=60, must-revalidate':'private, no-store');
     } catch { return secure(reply('Serviço indisponível. Tente novamente em instantes.',503), ancestors); }
   }
 };
@@ -297,8 +302,8 @@ window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});`;
 // A seção serializada também impede duas renovações simultâneas do mesmo token.
 const regions={br1:'americas',na1:'americas',la1:'americas',la2:'americas',euw1:'europe',eun1:'europe',tr1:'europe',ru:'europe',me1:'europe',kr:'asia',jp1:'asia',oc1:'sea',sg2:'sea',tw2:'sea',vn2:'sea'};
 export class Studio {
-  constructor(ctx, env, guest=null) {
-    this.ctx=ctx; this.env=env; this.guest=guest;
+  constructor(ctx, env, guest=null, quota={}) {
+    this.ctx=ctx; this.env=env; this.quota=quota; this.guest=guest;
     this.db=guest?scopedStorage(ctx.storage,guest.slot):ctx.storage;
     this.base=guest?'/amigos/'+guest.slot:'';
     this.next=0; this.failures=0; this.track=null; this.status='Aguardando reprodução';
@@ -316,10 +321,22 @@ export class Studio {
     sql.exec('CREATE TABLE IF NOT EXISTS access_log (id TEXT PRIMARY KEY, first INTEGER, last INTEGER, hits INTEGER, sealed TEXT)');
     this.sql=sql;
   }
+  // O primeiro acesso é persistido. Contadores de sucesso ficam em memória por até
+  // um minuto de tráfego contínuo. Leituras do painel descarregam o lote pendente.
+  flushVisits(time,force=false){
+    if(!this.counters)return;
+    for(const [key,entry] of this.counters){
+      if(!force && time-entry.since<minute)continue;
+      if(entry.n)this.sql.exec('UPDATE access_log SET last=max(last,?),hits=hits+? WHERE id=?',entry.last,entry.n,entry.id);
+      entry.n=0;entry.since=time;
+      if(time>=entry.end)this.counters.delete(key);
+    }
+  }
   async alarm(){
     if(this.guest)return;
     this.initLog();
     const now=Date.now();
+    this.flushVisits(now,true);
     this.sql.exec('DELETE FROM access_log WHERE first<=?',now-7*86400000);
     const left=this.sql.exec('SELECT min(first) AS oldest FROM access_log').one().oldest;
     this.cleanupAt=null;
@@ -346,14 +363,25 @@ export class Studio {
     const row={browser,os,kind,status,method:category?'-':req.method};
     const body=JSON.stringify(row);
     const group=['Prévia','Prévia convidado','Música OBS','Elo OBS','Arquivo'].includes(kind);
-    const id=group?await hash(this.env.ADMIN_KEY+'/visita/'+Math.floor(time/900000)+'/'+body):random();
+    const bucket=Math.floor(time/900000), key=bucket+'|'+body;
+    const count=group && status===200;
+    if(count){
+      this.counters??=new Map();
+      this.flushVisits(time);
+      const same=this.counters.get(key);
+      if(same){same.n++;same.last=time;return;}
+    }
+    const id=group?await hash(this.env.ADMIN_KEY+'/visita/'+bucket+'/'+body):random();
     const box=JSON.stringify(await this.seal('visita',body));
     this.sql.exec('INSERT INTO access_log(id,first,last,hits,sealed) VALUES (?,?,?,1,?) ON CONFLICT(id) DO UPDATE SET last=excluded.last,hits=hits+1',id,time,time,box);
+    if(count && this.counters.size<256 && !this.counters.has(key))
+      this.counters.set(key,{id,last:time,since:time,n:0,end:(bucket+1)*900000});
     await this.scheduleCleanup(time);
   }
   async listAccess(url){
     if(this.guest||!this.ctx.storage.sql)return denied();
     this.initLog();
+    this.flushVisits(Date.now(),true);
     const page=Math.min(20000,Math.max(0,parseInt(url.searchParams.get('page'),10)||0));
     const rows=this.sql.exec('SELECT first,last,hits,sealed FROM access_log WHERE first>? ORDER BY last DESC,id LIMIT 41 OFFSET ?',Date.now()-7*86400000,page*40).toArray();
     const entries=[];
@@ -377,7 +405,7 @@ export class Studio {
   async roster() {
     if(!this.friends) {
       const saved=await this.db.get('friends')||[];
-      this.friends=saved.map(row=>new Studio(this.ctx,this.env,row));
+      this.friends=saved.map(row=>new Studio(this.ctx,this.env,row,this.quota));
     }
     return this.friends;
   }
@@ -489,7 +517,7 @@ export class Studio {
       if(list.length>=5)return reply('Limite de cinco amigos atingido.',409);
       const row={user,slot:random()};
       await this.db.put('friends',[...list.map(s=>s.guest),row]);
-      list.push(new Studio(this.ctx,this.env,row));
+      list.push(new Studio(this.ctx,this.env,row,this.quota));
       await this.audit('Perfil de amigo adicionado');
     } else if(action?.operation==='remove') {
       const target=list.find(s=>s.guest.slot===action.slot);
@@ -607,7 +635,10 @@ export class Studio {
     if(cache.pending)await cache.pending;
     const current=await this.db.get('rankConfig');
     if(current?.rev!==cfg.rev||current.box.data!==cfg.box.data)return denied();
-    return json({rank:cache.data||null,status:cache.status,wait:Math.max(1000,cache.next-Date.now())});
+    const remaining=cache.stale ? cache.data.at+180000-Date.now() : 0;
+    const valid=!cache.stale||remaining>0;
+    return json({rank:valid?cache.data||null:null,stale:!!cache.stale&&valid,
+      expiresIn:Math.max(0,remaining),status:cache.status,wait:Math.max(1000,cache.next-Date.now())});
   }
   async updateRank(cfg,cache){
     let delay=60000;
@@ -640,9 +671,12 @@ export class Studio {
         if(!/^(IRON|BRONZE|SILVER|GOLD|PLATINUM|EMERALD|DIAMOND|MASTER|GRANDMASTER|CHALLENGER)$/.test(row.tier)||![row.leaguePoints,row.wins,row.losses].every(v=>Number.isSafeInteger(v)&&v>=0))throw Error('invalid');
         Object.assign(rank,{tier:row.tier,division:/^(I|II|III|IV)$/.test(row.rank)?row.rank:'',points:row.leaguePoints,wins:row.wins,losses:row.losses});
       }
-      cache.data=rank;cache.status=row?'Atualizado pela Riot':'Sem elo nesta fila. Confira servidor e fila.';
+      cache.stale=false;cache.data=rank;cache.status=row?'Atualizado pela Riot':'Sem elo nesta fila. Confira servidor e fila.';
     }catch(e){
-      cache.data=null;
+      // Nunca reutilize dados de outra configuração ou após recusa da API.
+      cache.stale=!!cache.data && (!e.status||e.status===429||e.status>=500)
+        && Date.now()-cache.data.at<180000;
+      if(!cache.stale)cache.data=null;
       cache.status=({401:'Chave Riot inválida ou vencida.',403:'Confira a validade e as permissões da chave Riot.',404:'Conta não encontrada. Confira Nome#TAG e servidor.',429:'Limite da Riot. Aguarde a próxima consulta.'})[e.status]||'Riot indisponível. Nova tentativa automática.';
     }finally{cache.next=Date.now()+delay}
   }
@@ -814,16 +848,25 @@ export class Studio {
     const delay=Math.max((wait || 0)*1000, quota ? 60000 : Math.min(60000,3000*2**Math.min(this.failures,5)));
     this.next=Date.now()+delay;
     this.status=quota?'Cota do Spotify atingida':rate?'Limite temporário do Spotify':response?.status===403?'Acesso negado pelo Spotify. Confira Premium e User Management.':'Falha de conexão com o Spotify';
-    if (rate) await this.db.put('lock',{until:this.next,reason:this.status});
+    if (rate) {
+      await this.db.put('lock',{until:this.next,reason:this.status});
+      // A cota de aplicativo é compartilhada. Uma pausa de um perfil não bloqueia os demais.
+      if(quota){this.quota.until=this.next;await this.ctx.storage.put('spotifyQuota',this.next);}
+    }
   }
   async playback() {
     const account=await this.credentials();
-    if (!account) return {track:null,status:'Conecte o Spotify',wait:3000};
+    if (!account) return {track:null,status:'Conecte o Spotify',wait:30000};
     if (!this.next) {
       const lock=await this.db.get('lock');
       if (lock?.until>Date.now()) {this.next=lock.until; this.status=lock.reason;}
     }
     if (Date.now()>=this.next) {
+      const until=this.quota.until??=(await this.ctx.storage.get('spotifyQuota')||0);
+      if(until>Date.now()){
+        this.track=null;this.next=until;this.status='Cota do Spotify atingida';
+        return {track:null,status:this.status,wait:until-Date.now()};
+      }
       try {
         let ready=true;
         if (account.expires<=Date.now()+60000) ready=await this.renew(account);
@@ -837,7 +880,10 @@ export class Studio {
             else {
               this.track=r.status===204?null:normalize(await r.json());
               this.status=this.track?'Em reprodução':'Sem música em reprodução';
-              this.next=Date.now()+3000; this.failures=0;
+              // Compartilha a mesma leitura entre painel e fontes. Antecipe o fim natural.
+              const left=this.track?this.track.duration-this.track.position:0;
+              this.next=Date.now()+(this.track?Math.max(1500,Math.min(6000,left+300)):10000);
+              this.failures=0;
             }
           }
         }

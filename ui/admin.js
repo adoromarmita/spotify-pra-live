@@ -22,7 +22,11 @@ function start() {
     function render() {view.draw(paused?null:{...simulated,position:demoElapsed()});}
     $('signal').textContent=paused?'Pausa simulada · widget oculto':'Faixa de demonstração';
     $('pause').textContent=paused?'Retomar simulação':'Simular pausa';
-    render();const id=setInterval(render,3000);stop=()=>{clearInterval(id);view.draw(null)};
+    render();let id=0;
+    const loop=()=>{clearTimeout(id);if(!paused&&!document.hidden)id=setTimeout(()=>{render();loop()},simulated.duration-demoElapsed()+50)};
+    const visible=()=>{if(document.hidden)view.draw(null);else render();loop()};
+    document.addEventListener('visibilitychange',visible);loop();
+    stop=()=>{clearTimeout(id);document.removeEventListener('visibilitychange',visible);view.draw(null)};
   }
 }
 for (const [name,label] of Object.entries(themes)) {
@@ -261,7 +265,7 @@ for(const btn of document.querySelectorAll('[data-tab]'))btn.onclick=()=>{
 
 
 const historyBox=document.createElement('section');historyBox.className='connection history';
-historyBox.innerHTML='<div><h2>Histórico de conexões</h2><p>Privado · últimos 7 dias. Sem IP nem localização. O navegador e o sistema são estimativas. Consultas da fonte, prévias e arquivos iguais são agrupados em intervalos de 15 minutos.</p></div><button id="showLog">Ver acessos</button><div id="logPrivate" hidden><div class="actions"><button id="logBack">Anterior</button><button id="logNext">Próxima</button><button id="logRefresh">Atualizar</button><span id="logNote" role="status"></span></div><div id="accessRows"></div></div>';
+historyBox.innerHTML='<div><h2>Histórico de conexões</h2><p>Privado · últimos 7 dias. Sem IP nem localização. O navegador e o sistema são estimativas. Consultas repetidas são agrupadas por 15 min. Contagens aproximadas se o serviço reiniciar. Arquivos públicos em cache ficam fora do histórico.</p></div><button id="showLog">Ver acessos</button><div id="logPrivate" hidden><div class="actions"><button id="logBack">Anterior</button><button id="logNext">Próxima</button><button id="logRefresh">Atualizar</button><span id="logNote" role="status"></span></div><div id="accessRows"></div></div>';
 $('manage').append(historyBox);
 let logPage=0,logSerial=0;
 function hideLog(){
@@ -289,7 +293,7 @@ async function fetchLog(page){
 }
 $('showLog').onclick=()=>$('logPrivate').hidden?fetchLog(0):hideLog();
 $('logRefresh').onclick=()=>fetchLog(0);$('logNext').onclick=()=>fetchLog(logPage+1);$('logBack').onclick=()=>fetchLog(Math.max(0,logPage-1));
-window.addEventListener('pagehide',hideLog);document.addEventListener('visibilitychange',()=>{if(document.hidden)hideLog()});
+window.addEventListener('pagehide',()=>{stop?.();endRank?.();hideLog()});document.addEventListener('visibilitychange',()=>{if(document.hidden)hideLog()});
 
 
 async function setup() {
